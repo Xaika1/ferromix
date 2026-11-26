@@ -1,0 +1,93 @@
+Unicode true
+ManifestDPIAware true
+SetCompressor /SOLID lzma
+SetCompressorDictSize 64
+
+!include "MUI2.nsh"
+
+!ifndef VERSION
+  !define VERSION "0.1.0"
+!endif
+!ifndef SRCDIR
+  !define SRCDIR "FerroMix"
+!endif
+!ifndef OUTFILE
+  !define OUTFILE "FerroMix-Setup-x64.exe"
+!endif
+
+!define APPNAME "FerroMix"
+!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\FerroMix"
+
+Name "${APPNAME} ${VERSION}"
+OutFile "${OUTFILE}"
+InstallDir "$LOCALAPPDATA\Programs\FerroMix"
+InstallDirRegKey HKCU "Software\FerroMix" "InstallDir"
+RequestExecutionLevel user
+BrandingText "FerroMix ${VERSION}"
+
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey "ProductName" "FerroMix"
+VIAddVersionKey "FileDescription" "Установщик FerroMix"
+VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "LegalCopyright" "Учебный проект"
+
+!define MUI_ICON "ferromix.ico"
+!define MUI_UNICON "ferromix.ico"
+!define MUI_ABORTWARNING
+!define MUI_FINISHPAGE_RUN "$INSTDIR\bin\ferromix.exe"
+!define MUI_FINISHPAGE_RUN_TEXT "Запустить FerroMix"
+
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_COMPONENTS
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+
+!insertmacro MUI_LANGUAGE "Russian"
+
+Section "FerroMix (обязательно)" SecMain
+  SectionIn RO
+  SetOutPath "$INSTDIR"
+  RMDir /r "$INSTDIR\bin"
+  RMDir /r "$INSTDIR\lib"
+  RMDir /r "$INSTDIR\libexec"
+  RMDir /r "$INSTDIR\etc"
+  File /r "${SRCDIR}\*.*"
+  File "ferromix.ico"
+  WriteUninstaller "$INSTDIR\uninstall.exe"
+  WriteRegStr HKCU "Software\FerroMix" "InstallDir" "$INSTDIR"
+  WriteRegStr HKCU "${UNINSTKEY}" "DisplayName" "FerroMix"
+  WriteRegStr HKCU "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "${UNINSTKEY}" "Publisher" "FerroMix"
+  WriteRegStr HKCU "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\ferromix.ico"
+  WriteRegStr HKCU "${UNINSTKEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${UNINSTKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
+  WriteRegDWORD HKCU "${UNINSTKEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${UNINSTKEY}" "NoRepair" 1
+  CreateDirectory "$SMPROGRAMS\FerroMix"
+  CreateShortcut "$SMPROGRAMS\FerroMix\FerroMix.lnk" "$INSTDIR\bin\ferromix.exe" "" "$INSTDIR\ferromix.ico"
+  CreateShortcut "$SMPROGRAMS\FerroMix\Удалить FerroMix.lnk" "$INSTDIR\uninstall.exe"
+SectionEnd
+
+Section "Ярлык на рабочем столе" SecDesktop
+  CreateShortcut "$DESKTOP\FerroMix.lnk" "$INSTDIR\bin\ferromix.exe" "" "$INSTDIR\ferromix.ico"
+SectionEnd
+
+Section "Uninstall"
+  Delete "$DESKTOP\FerroMix.lnk"
+  RMDir /r "$SMPROGRAMS\FerroMix"
+  RMDir /r "$INSTDIR\bin"
+  RMDir /r "$INSTDIR\lib"
+  RMDir /r "$INSTDIR\libexec"
+  RMDir /r "$INSTDIR\etc"
+  Delete "$INSTDIR\FerroMix.cmd"
+  Delete "$INSTDIR\ferromix.ico"
+  Delete "$INSTDIR\uninstall.exe"
+  RMDir "$INSTDIR"
+  DeleteRegKey HKCU "${UNINSTKEY}"
+  DeleteRegKey HKCU "Software\FerroMix"
+SectionEnd

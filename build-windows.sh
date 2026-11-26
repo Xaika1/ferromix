@@ -20,17 +20,20 @@ else
     fi
 fi
 
-if ! docker image inspect ferromix-wincross >/dev/null 2>&1; then
-    docker build -t ferromix-wincross - <<'EOF'
+IMAGE=ferromix-wincross:2
+VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$DIR/Cargo.toml" | head -1)"
+
+if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+    docker build -t "$IMAGE" - <<'EOF'
 FROM rust:1-trixie
-RUN apt-get update && apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 innoextract pkg-config zip binutils-mingw-w64-x86-64 && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 pkg-config zip nsis binutils-mingw-w64-x86-64 && rm -rf /var/lib/apt/lists/*
 RUN rustup target add x86_64-pc-windows-gnu
 EOF
 fi
 
 docker run --rm -u "$(id -u):$(id -g)" \
     -v "$DIR":/src:ro -v "$GST_DIR":/gstsrc:ro -v "$WORK":/work \
-    -e HOME=/work ferromix-wincross bash -euo pipefail -c '
+    -e HOME=/work -e VERSION="$VERSION" "$IMAGE" bash -euo pipefail -c '
 cd /work
 rm -rf /work/gstroot && cp -r /gstsrc /work/gstroot
 PC=$(find /work/gstroot -name gstreamer-1.0.pc | head -1)
@@ -38,7 +41,7 @@ ROOT=$(cd "$(dirname "$PC")/../.." && pwd)
 for f in "$ROOT"/lib/pkgconfig/*.pc; do sed -i "s|^prefix=.*|prefix=$ROOT|" "$f"; done
 export PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_PATH="$ROOT/lib/pkgconfig" PKG_CONFIG_LIBDIR="$ROOT/lib/pkgconfig"
 export CARGO_HOME=/work/cargo CARGO_TARGET_DIR=/work/target
-rm -rf proj && mkdir proj && cp -r /src/Cargo.toml /src/Cargo.lock /src/src /src/assets proj/
+rm -rf proj && mkdir proj && cp -r /src/Cargo.toml /src/Cargo.lock /src/build.rs /src/src /src/assets proj/
 cd proj && cargo build --release --target x86_64-pc-windows-gnu
 OUT=/work/dist/FerroMix
 rm -rf /work/dist && mkdir -p "$OUT/bin" "$OUT/lib" "$OUT/libexec"
@@ -51,6 +54,10 @@ cp "$ROOT"/lib/gstreamer-1.0/*.dll "$OUT/lib/gstreamer-1.0/"
 [ -d "$ROOT/etc/ssl" ] && mkdir -p "$OUT/etc" && cp -r "$ROOT/etc/ssl" "$OUT/etc/" || true
 printf "@echo off\r\nstart \"\" \"%%~dp0bin\\\\ferromix.exe\"\r\n" > "$OUT/FerroMix.cmd"
 cd /work/dist && rm -f FerroMix-windows-x64.zip && zip -qr9 FerroMix-windows-x64.zip FerroMix
-echo "ROOT=$ROOT"
+cp /work/proj/assets/installer.nsi /work/proj/assets/ferromix.ico /work/dist/
+makensis -V2 -DVERSION="$VERSION" -DSRCDIR=FerroMix -DOUTFILE="FerroMix-$VERSION-Setup-x64.exe" installer.nsi
+rm -f installer.nsi ferromix.ico
 '
-echo "Готово: $WORK/dist/FerroMix-windows-x64.zip"
+echo "Готово:"
+echo "  установщик: $WORK/dist/FerroMix-$VERSION-Setup-x64.exe"
+echo "  портативный архив: $WORK/dist/FerroMix-windows-x64.zip"

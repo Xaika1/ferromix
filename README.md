@@ -19,7 +19,10 @@
 ./build-windows.sh gstreamer-1.0-mingw-x86_64-1.28.8.exe
 ```
 
-Результат: `target/wincross/dist/FerroMix-windows-x64.zip`.
+Результат в `target/wincross/dist/`:
+
+- `FerroMix-<версия>-Setup-x64.exe` — установщик (ставит в профиль пользователя без прав администратора, ярлыки в «Пуск» и на рабочем столе, удаление через «Приложения»);
+- `FerroMix-windows-x64.zip` — портативная версия, запуск `FerroMix.cmd`.
 
 ## Веб-API
 
