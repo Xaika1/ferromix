@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FerroMix — веб-пульт</title>
+<style>
+:root { --bg:#1b1b1f; --panel:#26262b; --text:#e8e8ea; --muted:#9a9aa3; --live:#26a641; --prev:#e88c18; --rec:#c82828; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px system-ui, sans-serif; padding:12px 16px; }
+h1 { font-size:18px; margin:0 0 12px; }
+.row { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+button { background:#3a3a42; color:var(--text); border:1px solid #4a4a52; border-radius:6px; padding:10px 14px; font-size:15px; cursor:pointer; }
+button:active { transform:scale(.97); }
+button.on { background:var(--live); border-color:var(--live); }
+button.rec.on { background:var(--rec); border-color:var(--rec); }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; }
+.card { background:var(--panel); border:2px solid transparent; border-radius:8px; padding:10px; }
+.card.live { border-color:var(--live); }
+.card.prev { border-color:var(--prev); }
+.card .t { font-weight:600; margin-bottom:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.card .b { display:flex; flex-wrap:wrap; gap:6px; }
+.card button { padding:7px 10px; font-size:13px; }
+#msg { color:var(--muted); font-size:13px; min-height:18px; }
+</style>
+</head>
+<body>
+<h1>FerroMix — веб-пульт</h1>
+<div class="row">
+  <button onclick="f('Cut')">Cut</button>
+  <button onclick="f('Transition1')" id="t1">Переход 1</button>
+  <button onclick="f('Transition2')" id="t2">Переход 2</button>
+  <button onclick="f('Transition3')" id="t3">Переход 3</button>
+  <button onclick="f('Transition4')" id="t4">Переход 4</button>
+  <button onclick="f('FadeToBlack')" id="ftb">FTB</button>
+</div>
+<div class="row">
+  <button class="rec" id="rec" onclick="f('StartStopRecording')">Запись</button>
+  <button class="rec" id="str" onclick="f('StartStopStreaming')">Трансляция</button>
+  <button onclick="f('Snapshot')">Снимок</button>
+  <button onclick="f('OverlayInputAllOff')">Оверлеи выкл.</button>
+</div>
+<div id="msg"></div>
+<div class="grid" id="inputs"></div>
+<script>
+async function f(fn, extra) {
+  const q = new URLSearchParams(Object.assign({Function: fn}, extra || {}));
+  const r = await fetch('/api/?' + q.toString());
+  document.getElementById('msg').textContent = await r.text();
+  refresh();
+}
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+async function refresh() {
+  try {
+    const s = await (await fetch('/api/json')).json();
+    document.getElementById('rec').classList.toggle('on', s.recording);
+    document.getElementById('str').classList.toggle('on', s.streaming);
+    document.getElementById('ftb').classList.toggle('on', s.fadeToBlack);
+    s.transitions.forEach((t, i) => document.getElementById('t' + (i + 1)).textContent = t.effect + ' ' + t.duration + ' мс');
+    const g = document.getElementById('inputs');
+    g.replaceChildren();
+    for (const i of s.inputs) {
+      const c = el('div', 'card' + (i.active ? ' live' : i.preview ? ' prev' : ''));
+      c.appendChild(el('div', 't', i.number + '. ' + i.title));
+      const b = el('div', 'b');
+      const add = (label, fn, on) => { const x = el('button', on ? 'on' : '', label); x.onclick = () => f(fn, {Input: i.number}); b.appendChild(x); };
+      add('Превью', 'PreviewInput');
+      add('Cut', 'CutDirect');
+      add('Quick Play', 'QuickPlay');
+      for (let k = 1; k <= 4; k++) add('OV' + k, 'OverlayInput' + k, i.overlays.includes(k));
+      add(i.audio ? 'Звук вкл.' : 'Звук выкл.', 'Audio', i.audio);
+      c.appendChild(b);
+      g.appendChild(c);
+    }
+  } catch (e) { document.getElementById('msg').textContent = 'Нет связи с FerroMix'; }
+}
+refresh();
+setInterval(refresh, 1500);
+</script>
+</body>
+</html>
