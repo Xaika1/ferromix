@@ -41,6 +41,13 @@ Die Oberfläche ist auf Deutsch (Standard) und Russisch verfügbar. Umschalten �
 - `FerroMix-<версия>-Setup-x64.exe` — установщик (ставит в профиль пользователя без прав администратора, ярлыки в «Пуск» и на рабочем столе, удаление через «Приложения»);
 - `FerroMix-windows-x64.zip` — портативная версия, запуск `FerroMix.cmd`.
 
+## Проверка запуска с журналом
+
+Если программа не запускается или ведёт себя странно — запустите проверку, она соберёт сведения о системе, плагинах GStreamer, Poppler/LibreOffice/браузере, настройках (ключи трансляций скрыты), запустит FerroMix с `GST_DEBUG=2`, проверит ответ веб-API и сохранит весь вывод программы в журнал.
+
+- Linux: `./check-launch.sh` (или `./check-launch.sh --quick` — проверить и сразу закрыть). Журналы: `~/.local/state/ferromix/logs/`.
+- Windows: `FerroMix-check.cmd` в папке программы или ярлык «FerroMix Startprüfung» в меню «Пуск». Журналы: `%LOCALAPPDATA%\FerroMix\logs\`.
+
 ## Веб-API
 
 `http://localhost:8088/api/?Function=...` — функции в стиле vMix (Cut, Fade, AddInput, StartRecording и др.), веб-пульт на `http://localhost:8088/`.

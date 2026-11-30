@@ -65,6 +65,8 @@ if [ -d /poppler ]; then
     printf "Poppler (pdftoppm, pdfinfo) — GPL, https://poppler.freedesktop.org/\r\nWindows build: https://github.com/oschwartz10612/poppler-windows\r\n" > "$OUT/poppler/README.txt"
 fi
 printf "@echo off\r\nstart \"\" \"%%~dp0bin\\\\ferromix.exe\"\r\n" > "$OUT/FerroMix.cmd"
+cp /work/proj/assets/check-launch.ps1 "$OUT/check-launch.ps1"
+printf "@echo off\r\nchcp 65001 >nul\r\npowershell -NoProfile -ExecutionPolicy Bypass -File \"%%~dp0check-launch.ps1\" %%*\r\necho.\r\npause\r\n" > "$OUT/FerroMix-check.cmd"
 cd /work/dist && rm -f FerroMix-windows-x64.zip && zip -qr9 FerroMix-windows-x64.zip FerroMix
 cp /work/proj/assets/installer.nsi /work/proj/assets/ferromix.ico /work/dist/
 makensis -V2 -DVERSION="$VERSION" -DSRCDIR=FerroMix -DOUTFILE="FerroMix-$VERSION-Setup-x64.exe" installer.nsi
