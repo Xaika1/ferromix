@@ -61,6 +61,8 @@ Section "Презентации / Präsentationen"
 $pdftoppm = Join-Path $root 'poppler\bin\pdftoppm.exe'
 Check "Poppler pdftoppm (PDF)" (Test-Path $pdftoppm) "PDF-презентации работать не будут"
 $pf = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA) | Where-Object { $_ }
+$ppt = Test-Path 'Registry::HKEY_CLASSES_ROOT\PowerPoint.Application\CLSID'
+Check "Microsoft PowerPoint (PowerPoint)" $ppt "тогда нужен LibreOffice"
 $office = $pf | ForEach-Object { Join-Path $_ 'LibreOffice\program\soffice.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1
 Check "LibreOffice (PowerPoint/ODP): $office" ([bool]$office) "необязательно / optional"
 $browsers = foreach ($b in $pf) {

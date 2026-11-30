@@ -11,7 +11,7 @@
 - **`FerroMix-<версия>-Setup-x64.exe`** — установщик. Права администратора не нужны: программа ставится в `%LOCALAPPDATA%\Programs\FerroMix`, создаются ярлыки в «Пуске» и на рабочем столе, удаление — через «Параметры → Приложения». Язык установщика (Deutsch/Русский) выбирается при запуске.
 - **`FerroMix-<версия>-windows-x64.zip`** — портативная версия: распакуйте в любую папку и запустите `FerroMix.cmd`.
 
-GStreamer и Poppler (для PDF) уже входят в сборку, ничего дополнительно ставить не нужно. Необязательно: LibreOffice — чтобы показывать презентации PowerPoint/ODP напрямую.
+GStreamer и Poppler (для PDF) уже входят в сборку, ничего дополнительно ставить не нужно. Для презентаций PowerPoint используется установленный Microsoft PowerPoint; если его нет — бесплатный LibreOffice (libreoffice.org).
 
 Если Windows SmartScreen предупреждает о неизвестном издателе — «Подробнее» → «Выполнить в любом случае» (сборка не подписана сертификатом).
 
@@ -28,7 +28,8 @@ Die Oberfläche ist auf Deutsch (Standard) und Russisch verfügbar. Umschalten �
 Вход «📑 Präsentation / Webseiten» показывает слайды из:
 
 - PDF (страницы рендерит Poppler: `pdftoppm`/`pdfinfo`; в Windows-сборку он уже встроен);
-- PowerPoint / ODP / Word / Excel (конвертируются через LibreOffice — на Windows его нужно установить отдельно с libreoffice.org);
+- PowerPoint (`.pptx`, `.ppt`, `.ppsx`, `.pps`, `.pptm`, `.potx`) — отдельная вкладка «📊 PowerPoint» в окне добавления входа (или меню «Eingänge → PowerPoint hinzufügen…»). На Windows, если установлен Microsoft PowerPoint, слайды выгружает сам PowerPoint — с оригинальными шрифтами и вёрсткой; иначе используется LibreOffice. Скрытые слайды пропускаются, анимации внутри слайдов не воспроизводятся;
+- ODP / Word / Excel (через LibreOffice);
 - изображений и папок с изображениями;
 - сайтов (снимок страницы через Microsoft Edge, который есть в Windows, либо Chrome/Firefox/Chromium; можно задать высоту страницы для прокрутки и автообновление).
 
@@ -43,7 +44,7 @@ Die Oberfläche ist auf Deutsch (Standard) und Russisch verfügbar. Umschalten �
 1. Версия программы, дата сборки, коммит (если запуск из папки проекта).
 2. Система: ОС, ядро/версия Windows, тип сессии (Wayland/X11), видеокарты, объём памяти.
 3. GStreamer: версия и наличие нужных элементов — декодирование, кодировщики H.264/AAC, контейнеры MP4/MKV/FLV/TS, RTMP/SRT, захват экрана и камеры. В Windows — наличие DLL плагинов в папке программы.
-4. Презентации: Poppler (`pdftoppm`, `pdfinfo`) для PDF, LibreOffice для PowerPoint/ODP, браузер для сайтов.
+4. Презентации: Poppler (`pdftoppm`, `pdfinfo`) для PDF, Microsoft PowerPoint (Windows) и LibreOffice для PowerPoint/ODP, браузер для сайтов.
 5. Файл настроек `settings.json` (ключи трансляций заменяются на `***`).
 6. Запуск FerroMix с подробными логами (`GST_DEBUG=2`, `RUST_BACKTRACE=1`) и ожидание ответа веб-API (до 30 с).
 7. После закрытия программы — код выхода и полный вывод программы.
@@ -81,7 +82,8 @@ Die Oberfläche ist auf Deutsch (Standard) und Russisch verfügbar. Umschalten �
 | `FAIL — процесс завершился при запуске` | программа упала сразу | смотреть последние строки «Вывод программы», код выхода; в Linux — `coredumpctl info` |
 | `[--]` у элемента GStreamer | не хватает плагина | Windows: переустановить FerroMix (GStreamer входит в сборку); Linux: `sudo pacman -S gst-plugins-good gst-plugins-bad gst-plugins-ugly gst-libav` |
 | `[--] pdftoppm` | PDF-презентации не будут работать | Windows: переустановить FerroMix (Poppler входит в сборку); Linux: `sudo pacman -S poppler` |
-| `[--] LibreOffice` | не откроются PowerPoint/ODP | установить LibreOffice или сохранить презентацию в PDF |
+| `[--] Microsoft PowerPoint` и `[--] LibreOffice` | не откроются PowerPoint/ODP | установить Microsoft PowerPoint или LibreOffice, либо сохранить презентацию в PDF |
+| `[--] Microsoft PowerPoint`, но `[ok] LibreOffice` | PowerPoint покажется через LibreOffice | всё работает; вёрстка может немного отличаться от оригинала |
 | `[--] браузер для сайтов` | сайты в презентации не покажутся | Windows: Edge есть в системе — проверьте, не удалён ли он, или установите Chrome/Firefox; Linux: Chromium/Firefox |
 
 Для сообщения об ошибке приложите файл журнала целиком — в нём нет ключей трансляций, но есть пути к файлам и адреса потоков, просмотрите его перед отправкой.

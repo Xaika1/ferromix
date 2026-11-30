@@ -9,8 +9,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-pub const DOC_EXTS: [&str; 15] =
-    ["pdf", "ppt", "pptx", "pps", "ppsx", "odp", "key", "doc", "docx", "odt", "rtf", "xls", "xlsx", "ods", "txt"];
+pub const DOC_EXTS: [&str; 19] = [
+    "pdf", "ppt", "pptx", "pptm", "pps", "ppsx", "ppsm", "pot", "potx", "odp", "key", "doc", "docx", "odt", "rtf", "xls", "xlsx",
+    "ods", "txt",
+];
+pub const PPT_EXTS: [&str; 8] = ["ppt", "pptx", "pptm", "pps", "ppsx", "ppsm", "pot", "potx"];
 pub const IMAGE_EXTS: [&str; 7] = ["png", "jpg", "jpeg", "bmp", "gif", "webp", "tif"];
 
 #[derive(Clone)]
@@ -181,11 +184,85 @@ fn no_poppler() -> &'static str {
     )
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum PptEngine {
+    PowerPoint,
+    LibreOffice,
+    None,
+}
+
+pub fn ppt_engine() -> PptEngine {
+    static E: std::sync::OnceLock<PptEngine> = std::sync::OnceLock::new();
+    *E.get_or_init(|| {
+        if has_powerpoint() {
+            PptEngine::PowerPoint
+        } else if soffice().is_some() {
+            PptEngine::LibreOffice
+        } else {
+            PptEngine::None
+        }
+    })
+}
+
+#[cfg(windows)]
+fn has_powerpoint() -> bool {
+    let mut cmd = Command::new("reg");
+    cmd.args(["query", r"HKCR\PowerPoint.Application\CLSID"]);
+    quiet(&mut cmd).status().is_ok_and(|s| s.success())
+}
+
+#[cfg(not(windows))]
+fn has_powerpoint() -> bool {
+    false
+}
+
+const PPT_SCRIPT: &str = r#"
+$ErrorActionPreference = 'Stop'
+$app = New-Object -ComObject PowerPoint.Application
+$p = $null
+try {
+    $p = $app.Presentations.Open($env:FMX_PPT_IN, -1, 0, 0)
+    $w = [int]$env:FMX_PPT_W
+    $h = [int]([math]::Round($w * $p.PageSetup.SlideHeight / $p.PageSetup.SlideWidth))
+    $n = 0
+    foreach ($s in $p.Slides) {
+        if ($s.SlideShowTransition.Hidden -eq -1) { continue }
+        $n++
+        $s.Export((Join-Path $env:FMX_PPT_OUT ('slide{0:D4}.png' -f $n)), 'PNG', $w, $h)
+    }
+} finally {
+    if ($p) { $p.Close() }
+    if ($app.Presentations.Count -eq 0) { $app.Quit() }
+    [void][Runtime.InteropServices.Marshal]::ReleaseComObject($app)
+}
+"#;
+
+fn export_powerpoint(file: &Path, tmp: &Path, w: u32, rt: &InputRuntime) -> Result<Vec<PathBuf>> {
+    let out = tmp.join(format!("ppt{}", next_id()));
+    std::fs::create_dir_all(&out)?;
+    let abs = std::path::absolute(file)?;
+    run(
+        Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", PPT_SCRIPT])
+            .env("FMX_PPT_IN", &abs)
+            .env("FMX_PPT_OUT", &out)
+            .env("FMX_PPT_W", (w * 3 / 2).max(1280).to_string()),
+        Duration::from_secs(300),
+        rt,
+    )?;
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&out)?.flatten().map(|e| e.path()).filter(|p| ext_of(p) == "png").collect();
+    files.sort();
+    if files.is_empty() {
+        bail!("PowerPoint: {}", tr("слайды не выгружены", "keine Folien exportiert"));
+    }
+    Ok(files)
+}
+
 fn convert_office(file: &Path, tmp: &Path, rt: &InputRuntime) -> Result<PathBuf> {
     let office = soffice().ok_or_else(|| {
         anyhow!(tr(
-            "для PowerPoint/ODP/Word нужен LibreOffice (или экспортируйте файл в PDF)",
-            "Für PowerPoint/ODP/Word wird LibreOffice benötigt (oder die Datei als PDF exportieren)"
+            "для PowerPoint/ODP/Word нужен Microsoft PowerPoint или LibreOffice (или экспортируйте файл в PDF)",
+            "Für PowerPoint/ODP/Word wird Microsoft PowerPoint oder LibreOffice benötigt (oder die Datei als PDF exportieren)"
         ))
     })?;
     let out = tmp.join(format!("doc{}", next_id()));
@@ -212,7 +289,7 @@ fn next_id() -> u64 {
     N.fetch_add(1, Ordering::SeqCst)
 }
 
-fn expand(spec: &PresentSpec, tmp: &Path, rt: &InputRuntime, errors: &mut Vec<String>) -> Vec<(Slide, String)> {
+fn expand(spec: &PresentSpec, tmp: &Path, w: u32, rt: &InputRuntime, errors: &mut Vec<String>) -> Vec<(Slide, String)> {
     let mut out = Vec::new();
     for item in spec.items.iter().map(|s| s.trim()).filter(|s| !s.is_empty()) {
         if is_url(item) {
@@ -242,6 +319,23 @@ fn expand(spec: &PresentSpec, tmp: &Path, rt: &InputRuntime, errors: &mut Vec<St
             let l = file_name(&p);
             out.push((Slide::Image(p), l));
             continue;
+        }
+        if PPT_EXTS.contains(&ext.as_str()) && ppt_engine() == PptEngine::PowerPoint {
+            rt.slides.lock().status = format!("PowerPoint: {} {}…", tr("экспорт", "Export"), file_name(&p));
+            match export_powerpoint(&p, tmp, w, rt) {
+                Ok(files) => {
+                    let n = files.len();
+                    for (i, f) in files.into_iter().enumerate() {
+                        out.push((Slide::Image(f), format!("{} · {}/{n}", file_name(&p), i + 1)));
+                    }
+                    continue;
+                }
+                Err(e) if soffice().is_none() => {
+                    errors.push(format!("{}: {e:#}", file_name(&p)));
+                    continue;
+                }
+                Err(_) => {}
+            }
         }
         let pdf = if ext == "pdf" {
             Ok(p.clone())
@@ -378,7 +472,7 @@ fn worker(spec: PresentSpec, rt: Arc<InputRuntime>, w: u32, h: u32) {
     }
     *rt.frame.lock() = Some(message_frame(w, h));
     let mut errors = Vec::new();
-    let slides = expand(&spec, &tmp, &rt, &mut errors);
+    let slides = expand(&spec, &tmp, w, &rt, &mut errors);
     {
         let mut c = rt.slides.lock();
         c.count = slides.len();

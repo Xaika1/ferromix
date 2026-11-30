@@ -33,6 +33,7 @@ pub enum Action {
     BrowseAdd,
     PickRecordDir,
     PresentFiles(Option<u32>),
+    PickPowerPoint,
     PresentFolder(Option<u32>),
     Quit,
 }
@@ -394,6 +395,10 @@ impl App {
                 });
                 ui.menu_button(tr("Входы", "Eingänge"), |ui| {
                     if ui.button(tr("Добавить вход…", "Eingang hinzufügen…")).clicked() {
+                        self.w.add.open = true;
+                    }
+                    if ui.button(tr("Добавить PowerPoint…", "PowerPoint hinzufügen…")).clicked() {
+                        self.w.add.tab = dialogs::AddTab::PowerPoint;
                         self.w.add.open = true;
                     }
                     if ui.button(tr("Добавить презентацию…", "Präsentation hinzufügen…")).clicked() {
@@ -1083,6 +1088,17 @@ impl App {
                 };
                 let items: Vec<String> = files.iter().map(|p| p.to_string_lossy().to_string()).collect();
                 self.add_present_items(target, items);
+            }
+            Action::PickPowerPoint => {
+                let mut exts: Vec<&str> = crate::present::PPT_EXTS.to_vec();
+                exts.push("odp");
+                if let Some(p) = rfd::FileDialog::new()
+                    .add_filter("PowerPoint", &exts)
+                    .add_filter(tr("Все файлы", "Alle Dateien"), &["*"])
+                    .pick_file()
+                {
+                    self.w.add.path = p.to_string_lossy().into();
+                }
             }
             Action::PresentFolder(target) => {
                 if let Some(p) = rfd::FileDialog::new().pick_folder() {

@@ -36,11 +36,13 @@ pub enum AddTab {
     Stream,
     MultiView,
     Presentation,
+    PowerPoint,
 }
 
-fn tabs() -> [(AddTab, &'static str); 14] {
+fn tabs() -> [(AddTab, &'static str); 15] {
     [
     (AddTab::Video, tr("🎬 Видео / аудиофайл", "🎬 Video-/Audiodatei")),
+    (AddTab::PowerPoint, "📊 PowerPoint"),
     (AddTab::Presentation, tr("📑 Презентация / сайты", "📑 Präsentation / Webseiten")),
     (AddTab::Image, tr("🖼 Изображение", "🖼 Bild")),
     (AddTab::Camera, tr("📷 Камера", "📷 Kamera")),
@@ -488,6 +490,36 @@ fn add_window(w: &mut Windows, ctx: &egui::Context, s: &mut Studio, actions: &mu
                             ui.label(tr("Адрес (rtmp://, rtsp://, srt://, http(s)://, udp://):", "Adresse (rtmp://, rtsp://, srt://, http(s)://, udp://):"));
                             ui.add(egui::TextEdit::singleline(&mut d.url).desired_width(440.0));
                         }
+                        AddTab::PowerPoint => {
+                            ui.label(tr("Файл PowerPoint (.pptx, .ppt, .ppsx, .pps) или OpenDocument (.odp):", "PowerPoint-Datei (.pptx, .ppt, .ppsx, .pps) oder OpenDocument (.odp):"));
+                            ui.horizontal(|ui| {
+                                ui.add(egui::TextEdit::singleline(&mut d.path).desired_width(360.0));
+                                if ui.button(tr("Обзор…", "Durchsuchen…")).clicked() {
+                                    actions.push(Action::PickPowerPoint);
+                                }
+                            });
+                            let (text, color) = match crate::present::ppt_engine() {
+                                crate::present::PptEngine::PowerPoint => (
+                                    tr("✔ Найден Microsoft PowerPoint — слайды выгружаются им, как в оригинале.", "✔ Microsoft PowerPoint gefunden — Folien werden originalgetreu damit exportiert."),
+                                    C_LIVE,
+                                ),
+                                crate::present::PptEngine::LibreOffice => (
+                                    tr("✔ Слайды будут выгружены через LibreOffice (Microsoft PowerPoint не найден).", "✔ Folien werden über LibreOffice exportiert (Microsoft PowerPoint nicht gefunden)."),
+                                    C_LIVE,
+                                ),
+                                crate::present::PptEngine::None => (
+                                    tr("⚠ Не найден ни Microsoft PowerPoint, ни LibreOffice. Установите один из них или сохраните презентацию как PDF.", "⚠ Weder Microsoft PowerPoint noch LibreOffice gefunden. Installieren Sie eines davon oder speichern Sie die Präsentation als PDF."),
+                                    C_REC,
+                                ),
+                            };
+                            ui.colored_label(color, text);
+                            ui.label(RichText::new(tr(
+                                "Анимации и эффекты внутри слайдов не воспроизводятся — показывается итоговый вид каждого слайда. Скрытые слайды пропускаются.",
+                                "Animationen innerhalb der Folien werden nicht abgespielt — gezeigt wird jeweils der Endzustand der Folie. Ausgeblendete Folien werden übersprungen.",
+                            )).size(12.0).color(Color32::GRAY));
+                            ui.separator();
+                            present_options(ui, "add-ppt", &mut d.pres);
+                        }
                         AddTab::Presentation => {
                             present_items(ui, &mut d.pres, &mut d.pres_url, None, actions);
                             ui.separator();
@@ -532,6 +564,8 @@ fn add_window(w: &mut Windows, ctx: &egui::Context, s: &mut Studio, actions: &mu
             AddTab::Stream => (!d.url.trim().is_empty()).then(|| InputKind::Stream { url: d.url.trim().into() }),
             AddTab::MultiView => Some(InputKind::MultiView),
             AddTab::Presentation => (!d.pres.items.is_empty()).then(|| InputKind::Presentation(d.pres.clone())),
+            AddTab::PowerPoint => (!d.path.trim().is_empty())
+                .then(|| InputKind::Presentation(PresentSpec { items: vec![d.path.trim().to_string()], ..d.pres.clone() })),
         };
         match kind {
             Some(k) => {
