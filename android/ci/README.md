@@ -1,13 +1,6 @@
 # Сборка APK в GitHub Actions
 
-`android.yml` — workflow для сборки FerroMix Remote на GitHub. Чтобы включить его, скопируйте файл в `.github/workflows/`:
-
-```
-mkdir -p .github/workflows && cp android/ci/android.yml .github/workflows/
-git add .github/workflows/android.yml && git commit -m "CI: сборка APK" && git push
-```
-
-Для `git push` через `gh` нужен токен с правом `workflow`: `gh auth refresh -h github.com -s workflow`.
+Workflow сборки APK: `.github/workflows/android.yml` (уже включён). Запускается при изменениях в `android/`, вручную (Actions → Android app → Run workflow) и при публикации релиза — тогда APK прикладывается к релизу.
 
 Подпись: секреты репозитория `ANDROID_KEYSTORE_B64` (keystore в base64) и `ANDROID_KEYSTORE_PASSWORD`. Без них APK подписывается временным ключом.
 
