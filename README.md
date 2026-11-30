@@ -6,9 +6,9 @@
 
 ## Установка на Windows
 
-Скачайте последнюю версию со страницы [Releases](https://github.com/Xaika1/ferromix/releases/latest):
+Скачайте последнюю версию со страницы [Releases](https://github.com/Xaika1/ferromix/releases/latest) (там же — APK мобильного пульта):
 
-- **`FerroMix-<версия>-Setup-x64.exe`** — установщик. Права администратора не нужны: программа ставится в `%LOCALAPPDATA%\Programs\FerroMix`, создаются ярлыки в «Пуске» и на рабочем столе, удаление — через «Параметры → Приложения». Язык установщика (Deutsch/Русский) выбирается при запуске.
+- **`FerroMix-<версия>-Setup-x64.exe`** — установщик. Права администратора не нужны: программа ставится в `%LOCALAPPDATA%\Programs\FerroMix`, создаются ярлыки в «Пуске» и на рабочем столе, удаление — через «Параметры → Приложения». Язык установщика (Deutsch/English/Русский) выбирается при запуске.
 - **`FerroMix-<версия>-windows-x64.zip`** — портативная версия: распакуйте в любую папку и запустите `FerroMix.cmd`.
 
 GStreamer и Poppler (для PDF) уже входят в сборку, ничего дополнительно ставить не нужно. Для презентаций PowerPoint используется установленный Microsoft PowerPoint; если его нет — бесплатный LibreOffice (libreoffice.org).
@@ -17,11 +17,25 @@ GStreamer и Poppler (для PDF) уже входят в сборку, ниче�
 
 Настройки хранятся в `%APPDATA%\ferromix\settings.json`, журналы проверки — в `%LOCALAPPDATA%\FerroMix\logs\`.
 
-## Язык / Sprache
+## Языки / Sprachen / Languages
 
-Интерфейс на немецком (по умолчанию) и русском. Переключение: меню «🌐 Sprache / Язык» или «Einstellungen → Optionen». Выбор сохраняется в настройках.
+Интерфейс на немецком (по умолчанию), английском и русском — программа, веб-пульт, установщик, проверка запуска и мобильное приложение. Переключение: меню «🌐 Sprache / Language / Язык» или «Einstellungen → Optionen». Выбор сохраняется в настройках.
 
-Die Oberfläche ist auf Deutsch (Standard) und Russisch verfügbar. Umschalten über das Menü „🌐 Sprache / Язык“ oder „Einstellungen → Optionen“.
+Die Oberfläche ist auf Deutsch (Standard), Englisch und Russisch verfügbar. Umschalten über das Menü „🌐 Sprache / Language / Язык“ oder „Einstellungen → Optionen“.
+
+The user interface is available in German (default), English and Russian. Switch via the “🌐 Sprache / Language / Язык” menu or “Einstellungen → Optionen”.
+
+## Мобильный пульт (Android)
+
+Приложение **FerroMix Remote** управляет FerroMix с телефона по Wi-Fi: Cut, Quick Play, переходы и T-bar, выбор входов с миниатюрами, оверлеи, громкость, запись и трансляция, отдельный экран для презентаций (листание в том числе кнопками громкости).
+
+1. Скачайте `FerroMix-Remote-<версия>.apk` со страницы [Releases](https://github.com/Xaika1/ferromix/releases/latest) на телефон и установите (Android 8.0+, разрешите установку из этого источника).
+2. В FerroMix откройте «Hilfe → Mobile Fernsteuerung (QR)» или кнопку 📱 внизу.
+3. В приложении нажмите «QR-Code scannen» — или выберите компьютер из списка найденных в сети и введите PIN.
+
+Телефон и компьютер должны быть в одной сети Wi-Fi. При первом запуске Windows спросит, разрешить ли FerroMix доступ к сети, — разрешите для частных сетей. Доступ с других устройств защищён PIN-кодом (меняется в том же окне).
+
+APK собирается автоматически в GitHub Actions (`.github/workflows/android.yml`) из папки `android/`: при каждом изменении — как артефакт сборки, при публикации релиза — прикрепляется к релизу.
 
 ## Презентации и сайты
 
@@ -91,6 +105,8 @@ Die Oberfläche ist auf Deutsch (Standard) und Russisch verfügbar. Umschalten �
 ## Веб-API
 
 `http://localhost:8088/api/?Function=...` — функции в стиле vMix (Cut, Fade, AddInput, StartRecording и др.), веб-пульт на `http://localhost:8088/`.
+
+Запросы с других устройств требуют PIN: параметр `pin=` или заголовок `X-FerroMix-Pin`. Без PIN доступны `/api/info` и страница веб-пульта. Дополнительно: `/api/json` (состояние), `/api/frame?src=program|preview&w=480` и `/api/thumb?input=N` (JPEG-кадры), поиск в сети — UDP-порт 53588 (`FERROMIX_DISCOVER`).
 ## Сборка под Windows (кросс-компиляция в Docker на Linux)
 
 ```

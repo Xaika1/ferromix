@@ -8,6 +8,16 @@ $ErrorActionPreference = 'Continue'
 $root = $PSScriptRoot
 if (-not $Exe) { $Exe = Join-Path $root 'bin\ferromix.exe' }
 
+$cfg = Join-Path $env:APPDATA 'ferromix\settings.json'
+$lang = 'De'
+if (Test-Path $cfg) {
+    $m = [regex]::Match((Get-Content $cfg -Raw -Encoding UTF8), '"language"\s*:\s*"(De|En|Ru)"')
+    if ($m.Success) { $lang = $m.Groups[1].Value }
+}
+function L([string]$de, [string]$en, [string]$ru) {
+    switch ($lang) { 'En' { $en } 'Ru' { $ru } default { $de } }
+}
+
 $logDir = Join-Path $env:LOCALAPPDATA 'FerroMix\logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $stamp = Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'
@@ -24,32 +34,32 @@ function Check([string]$name, [bool]$ok, [string]$hint = "") {
     if ($ok) { Say "  [ok]  $name" } elseif ($hint) { Say "  [--]  $name  ($hint)" } else { Say "  [--]  $name" }
 }
 
-Section "FerroMix — проверка запуска / Startprüfung  $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
+Section "FerroMix — $(L 'Startprüfung' 'launch check' 'проверка запуска')  $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
 if (-not (Test-Path $Exe)) {
-    Say "ОШИБКА / FEHLER: не найден $Exe"
+    Say "$(L 'FEHLER: nicht gefunden' 'ERROR: not found' 'ОШИБКА: не найден') $Exe"
     exit 1
 }
 $item = Get-Item $Exe
-Say "Файл:       $Exe"
-Say "Изменён:    $($item.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss'))  ($([math]::Round($item.Length / 1MB, 1)) MB)"
-if ($item.VersionInfo.ProductVersion) { Say "Версия:     $($item.VersionInfo.ProductVersion)" }
+Say "$(L 'Datei:    ' 'File:     ' 'Файл:     ') $Exe"
+Say "$(L 'Geändert: ' 'Modified: ' 'Изменён:  ') $($item.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss'))  ($([math]::Round($item.Length / 1MB, 1)) MB)"
+if ($item.VersionInfo.ProductVersion) { Say "$(L 'Version:  ' 'Version:  ' 'Версия:   ') $($item.VersionInfo.ProductVersion)" }
 
-Section "Система / System"
+Section (L 'System' 'System' 'Система')
 try {
     $os = Get-CimInstance Win32_OperatingSystem
-    Say "ОС:         $($os.Caption) $($os.Version) ($($os.OSArchitecture))"
-    Say "Память:     $([math]::Round($os.TotalVisibleMemorySize / 1MB, 1)) GB всего, $([math]::Round($os.FreePhysicalMemory / 1MB, 1)) GB свободно"
+    Say "$(L 'OS:       ' 'OS:       ' 'ОС:       ') $($os.Caption) $($os.Version) ($($os.OSArchitecture))"
+    Say "$(L 'Speicher: ' 'Memory:   ' 'Память:   ') $([math]::Round($os.TotalVisibleMemorySize / 1MB, 1)) GB / $([math]::Round($os.FreePhysicalMemory / 1MB, 1)) GB $(L 'frei' 'free' 'свободно')"
     foreach ($g in Get-CimInstance Win32_VideoController) {
-        Say "GPU:        $($g.Name)  драйвер $($g.DriverVersion)"
+        Say "GPU:       $($g.Name)  $(L 'Treiber' 'driver' 'драйвер') $($g.DriverVersion)"
     }
 } catch {
-    Say "Сведения о системе недоступны: $_"
+    Say "$(L 'Systeminformationen nicht verfügbar' 'System information unavailable' 'Сведения о системе недоступны'): $_"
 }
 
-Section "Файлы программы / Programmdateien"
+Section (L 'Programmdateien' 'Program files' 'Файлы программы')
 $plugins = Join-Path $root 'lib\gstreamer-1.0'
 Check "bin\*.dll: $((Get-ChildItem (Join-Path $root 'bin') -Filter *.dll -ErrorAction SilentlyContinue).Count)" (Test-Path (Join-Path $root 'bin\gstreamer-1.0-0.dll'))
-Check "lib\gstreamer-1.0: $((Get-ChildItem $plugins -Filter *.dll -ErrorAction SilentlyContinue).Count) плагинов" (Test-Path $plugins)
+Check "lib\gstreamer-1.0: $((Get-ChildItem $plugins -Filter *.dll -ErrorAction SilentlyContinue).Count) plugins" (Test-Path $plugins)
 foreach ($p in @('gstcoreelements', 'gstplayback', 'gstvideotestsrc', 'gstvideoconvertscale', 'gstapp', 'gstaudioconvert',
                  'gstisomp4', 'gstmatroska', 'gstflv', 'gstmpegtsmux', 'gstx264', 'gstlibav', 'gstrtmp2', 'gstsrt',
                  'gstd3d11', 'gstwasapi', 'gstmediafoundation')) {
@@ -57,33 +67,34 @@ foreach ($p in @('gstcoreelements', 'gstplayback', 'gstvideotestsrc', 'gstvideoc
 }
 Check "gst-plugin-scanner" (Test-Path (Join-Path $root 'libexec\gstreamer-1.0\gst-plugin-scanner.exe'))
 
-Section "Презентации / Präsentationen"
+Section (L 'Präsentationen' 'Presentations' 'Презентации')
 $pdftoppm = Join-Path $root 'poppler\bin\pdftoppm.exe'
-Check "Poppler pdftoppm (PDF)" (Test-Path $pdftoppm) "PDF-презентации работать не будут"
-$pf = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA) | Where-Object { $_ }
+Check "Poppler pdftoppm (PDF)" (Test-Path $pdftoppm) (L 'PDF-Präsentationen funktionieren nicht' 'PDF presentations will not work' 'PDF-презентации работать не будут')
 $ppt = Test-Path 'Registry::HKEY_CLASSES_ROOT\PowerPoint.Application\CLSID'
-Check "Microsoft PowerPoint (PowerPoint)" $ppt "тогда нужен LibreOffice"
+Check "Microsoft PowerPoint (PowerPoint)" $ppt (L 'dann wird LibreOffice benötigt' 'LibreOffice is needed instead' 'тогда нужен LibreOffice')
+$pf = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA) | Where-Object { $_ }
 $office = $pf | ForEach-Object { Join-Path $_ 'LibreOffice\program\soffice.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1
-Check "LibreOffice (PowerPoint/ODP): $office" ([bool]$office) "необязательно / optional"
+Check "LibreOffice (PowerPoint/ODP): $office" ([bool]$office) (L 'optional' 'optional' 'необязательно')
 $browsers = foreach ($b in $pf) {
     Join-Path $b 'Microsoft\Edge\Application\msedge.exe'
     Join-Path $b 'Google\Chrome\Application\chrome.exe'
     Join-Path $b 'Mozilla Firefox\firefox.exe'
 }
 $browser = $browsers | Where-Object { Test-Path $_ } | Select-Object -First 1
-Check "Браузер для сайтов: $browser" ([bool]$browser)
+Check "$(L 'Browser für Webseiten' 'Browser for websites' 'Браузер для сайтов'): $browser" ([bool]$browser)
 
-Section "Настройки / Einstellungen"
-$cfg = Join-Path $env:APPDATA 'ferromix\settings.json'
+Section (L 'Einstellungen' 'Settings' 'Настройки')
 if (Test-Path $cfg) {
     Say $cfg
     $text = Get-Content $cfg -Raw -Encoding UTF8
-    Say ([regex]::Replace($text, '("key"\s*:\s*")[^"]+"', '$1***"'))
+    $text = [regex]::Replace($text, '("key"\s*:\s*")[^"]+"', '$1***"')
+    $text = [regex]::Replace($text, '("remote_pin"\s*:\s*")[^"]+"', '$1***"')
+    Say $text
 } else {
-    Say "$cfg — нет (будут настройки по умолчанию)"
+    Say "$cfg — $(L 'fehlt (Standardeinstellungen)' 'missing (defaults will be used)' 'нет (будут настройки по умолчанию)')"
 }
 
-Section "Запуск / Start"
+Section (L 'Start' 'Launch' 'Запуск')
 if (-not $env:GST_DEBUG) { $env:GST_DEBUG = '2' }
 $env:RUST_BACKTRACE = '1'
 Say "GST_DEBUG=$($env:GST_DEBUG) RUST_BACKTRACE=1"
@@ -103,8 +114,8 @@ while ((Get-Date) -lt $deadline) {
             $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 -Uri "http://localhost:$port/api/json"
             if ($r.Content -match '"inputs"') {
                 $status = 'OK'
-                Say "Веб-API отвечает на порту $port"
-                Say "Состояние: $($r.Content)"
+                Say "$(L 'Web-API antwortet auf Port' 'Web API responds on port' 'Веб-API отвечает на порту') $port"
+                Say "$(L 'Status' 'State' 'Состояние'): $($r.Content)"
                 break
             }
         } catch {}
@@ -113,32 +124,33 @@ while ((Get-Date) -lt $deadline) {
 }
 
 $secs = [int]((Get-Date) - $start).TotalSeconds
+$result = L 'ERGEBNIS' 'RESULT' 'РЕЗУЛЬТАТ'
 if ($status -eq 'OK') {
-    Say "РЕЗУЛЬТАТ / ERGEBNIS: OK — FerroMix запущен за $secs с"
+    Say "${result}: OK — $(L 'FerroMix gestartet in' 'FerroMix started in' 'FerroMix запущен за') $secs s"
 } elseif (-not $proc.HasExited) {
     $status = 'RUNNING'
-    Say "РЕЗУЛЬТАТ / ERGEBNIS: процесс работает, но веб-API не ответил за $Timeout с (API выключен в настройках или порт занят)"
+    Say "${result}: $(L 'Prozess läuft, aber die Web-API antwortete nicht innerhalb von' 'process is running, but the web API did not respond within' 'процесс работает, но веб-API не ответил за') $Timeout s ($(L 'API in den Optionen aus oder Port belegt' 'API disabled in options or port in use' 'API выключен в настройках или порт занят'))"
 } else {
-    Say "РЕЗУЛЬТАТ / ERGEBNIS: FAIL — процесс завершился при запуске"
+    Say "${result}: FAIL — $(L 'Prozess wurde beim Start beendet' 'process exited during startup' 'процесс завершился при запуске')"
 }
 
 if ($Quick -and -not $proc.HasExited) {
-    Say "Режим -Quick: закрываю FerroMix"
+    Say "-Quick: $(L 'FerroMix wird geschlossen' 'closing FerroMix' 'закрываю FerroMix')"
     $null = $proc.CloseMainWindow()
     if (-not $proc.WaitForExit(10000)) { Stop-Process -Id $proc.Id -Force }
 } elseif (-not $proc.HasExited) {
-    Say "FerroMix работает. Закройте окно программы — журнал допишется автоматически."
+    Say (L 'FerroMix läuft. Schließen Sie das Programmfenster — das Protokoll wird dann vervollständigt.' 'FerroMix is running. Close the program window — the log will be completed automatically.' 'FerroMix работает. Закройте окно программы — журнал допишется автоматически.')
 }
 $proc.WaitForExit()
 
-Section "Завершение / Beendet"
+Section (L 'Beendet' 'Finished' 'Завершение')
 $code = $proc.ExitCode
-Say "Код выхода: $code  (время работы $([int]((Get-Date) - $start).TotalSeconds) с)"
+Say "$(L 'Exit-Code' 'Exit code' 'Код выхода'): $code  ($(L 'Laufzeit' 'run time' 'время работы') $([int]((Get-Date) - $start).TotalSeconds) s)"
 if ($code -lt 0 -or $code -gt 255) {
-    Say ("Аварийное завершение, код 0x{0:X8}" -f $code)
+    Say ("{0} 0x{1:X8}" -f (L 'Absturz, Code' 'Crash, code' 'Аварийное завершение, код'), $code)
 }
 
-Section "Вывод программы / Programmausgabe"
+Section (L 'Programmausgabe' 'Program output' 'Вывод программы')
 foreach ($f in @($appErr, $appOut)) {
     if (Test-Path $f) {
         $c = Get-Content $f -Raw -Encoding UTF8
@@ -151,6 +163,6 @@ foreach ($f in @($appErr, $appOut)) {
 }
 
 Write-Host ""
-Write-Host "Журнал / Protokoll: $log"
+Write-Host "$(L 'Protokoll' 'Log' 'Журнал'): $log"
 if ($status -eq 'FAIL') { exit 1 }
 exit 0

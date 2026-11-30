@@ -196,7 +196,7 @@ fn run(studio: Shared, views: SharedViews) {
                 monitor = Monitor::new();
                 monitor_failed = monitor.is_none();
                 if monitor_failed {
-                    studio.lock().log(tr("Наушники: не удалось открыть аудиовыход (нужен gst-plugins-good)", "Kopfhörer: Audioausgang konnte nicht geöffnet werden (gst-plugins-good wird benötigt)"));
+                    studio.lock().log(tr("Наушники: не удалось открыть аудиовыход (нужен gst-plugins-good)", "Kopfhörer: Audioausgang konnte nicht geöffnet werden (gst-plugins-good wird benötigt)", "Headphones: could not open audio output (gst-plugins-good required)"));
                 }
             }
             if let Some(m) = monitor.as_mut() {

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/tabMixer" android:icon="@drawable/ic_tune" android:title="@string/tab_mixer" />
+    <item android:id="@+id/tabPresentation" android:icon="@drawable/ic_slides" android:title="@string/tab_presentation" />
+    <item android:id="@+id/tabAudio" android:icon="@drawable/ic_volume" android:title="@string/tab_audio" />
+    <item android:id="@+id/tabOutput" android:icon="@drawable/ic_record" android:title="@string/tab_output" />
+</menu>

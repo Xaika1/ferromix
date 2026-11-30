@@ -180,7 +180,7 @@ fn pdf_pages(pdf: &Path) -> Result<u32> {
 fn no_poppler() -> &'static str {
     tr(
         "не найден pdftoppm/pdfinfo (Poppler): установите пакет poppler",
-        "pdftoppm/pdfinfo (Poppler) nicht gefunden: bitte Poppler installieren",
+        "pdftoppm/pdfinfo (Poppler) nicht gefunden: bitte Poppler installieren", "pdftoppm/pdfinfo (Poppler) not found: please install Poppler",
     )
 }
 
@@ -253,7 +253,7 @@ fn export_powerpoint(file: &Path, tmp: &Path, w: u32, rt: &InputRuntime) -> Resu
     let mut files: Vec<PathBuf> = std::fs::read_dir(&out)?.flatten().map(|e| e.path()).filter(|p| ext_of(p) == "png").collect();
     files.sort();
     if files.is_empty() {
-        bail!("PowerPoint: {}", tr("слайды не выгружены", "keine Folien exportiert"));
+        bail!("PowerPoint: {}", tr("слайды не выгружены", "keine Folien exportiert", "no slides exported"));
     }
     Ok(files)
 }
@@ -262,7 +262,7 @@ fn convert_office(file: &Path, tmp: &Path, rt: &InputRuntime) -> Result<PathBuf>
     let office = soffice().ok_or_else(|| {
         anyhow!(tr(
             "для PowerPoint/ODP/Word нужен Microsoft PowerPoint или LibreOffice (или экспортируйте файл в PDF)",
-            "Für PowerPoint/ODP/Word wird Microsoft PowerPoint oder LibreOffice benötigt (oder die Datei als PDF exportieren)"
+            "Für PowerPoint/ODP/Word wird Microsoft PowerPoint oder LibreOffice benötigt (oder die Datei als PDF exportieren)", "PowerPoint/ODP/Word need Microsoft PowerPoint or LibreOffice (or export the file to PDF)"
         ))
     })?;
     let out = tmp.join(format!("doc{}", next_id()));
@@ -311,7 +311,7 @@ fn expand(spec: &PresentSpec, tmp: &Path, w: u32, rt: &InputRuntime, errors: &mu
             continue;
         }
         if !p.is_file() {
-            errors.push(format!("{}: {}", tr("не найден", "nicht gefunden"), item));
+            errors.push(format!("{}: {}", tr("не найден", "nicht gefunden", "not found"), item));
             continue;
         }
         let ext = ext_of(&p);
@@ -321,7 +321,7 @@ fn expand(spec: &PresentSpec, tmp: &Path, w: u32, rt: &InputRuntime, errors: &mu
             continue;
         }
         if PPT_EXTS.contains(&ext.as_str()) && ppt_engine() == PptEngine::PowerPoint {
-            rt.slides.lock().status = format!("PowerPoint: {} {}…", tr("экспорт", "Export"), file_name(&p));
+            rt.slides.lock().status = format!("PowerPoint: {} {}…", tr("экспорт", "Export", "export"), file_name(&p));
             match export_powerpoint(&p, tmp, w, rt) {
                 Ok(files) => {
                     let n = files.len();
@@ -340,7 +340,7 @@ fn expand(spec: &PresentSpec, tmp: &Path, w: u32, rt: &InputRuntime, errors: &mu
         let pdf = if ext == "pdf" {
             Ok(p.clone())
         } else {
-            rt.slides.lock().status = format!("{} {}…", tr("Конвертация", "Konvertiere"), file_name(&p));
+            rt.slides.lock().status = format!("{} {}…", tr("Конвертация", "Konvertiere", "Converting"), file_name(&p));
             convert_office(&p, tmp, rt)
         };
         match pdf.and_then(|pdf| pdf_pages(&pdf).map(|n| (pdf, n))) {
@@ -398,7 +398,7 @@ fn render(slide: &Slide, spec: &PresentSpec, tmp: &Path, w: u32, h: u32, rt: &In
             let b = browser().ok_or_else(|| {
                 anyhow!(tr(
                     "для сайтов нужен Chromium, Chrome, Edge или Firefox",
-                    "Für Webseiten wird Chromium, Chrome, Edge oder Firefox benötigt"
+                    "Für Webseiten wird Chromium, Chrome, Edge oder Firefox benötigt", "Websites need Chromium, Chrome, Edge or Firefox"
                 ))
             })?;
             let page_h = h * spec.web_screens.clamp(1, 10);
@@ -466,7 +466,7 @@ fn worker(spec: PresentSpec, rt: Arc<InputRuntime>, w: u32, h: u32) {
     let _ = std::fs::create_dir_all(&tmp);
     {
         let mut c = rt.slides.lock();
-        c.status = tr("Загрузка…", "Wird geladen…").into();
+        c.status = tr("Загрузка…", "Wird geladen…", "Loading…").into();
         c.auto_secs = spec.auto_secs;
         c.wrap = spec.wrap;
     }
@@ -484,7 +484,7 @@ fn worker(spec: PresentSpec, rt: Arc<InputRuntime>, w: u32, h: u32) {
         c.status = errors.join("; ");
     }
     if slides.is_empty() {
-        let msg = if errors.is_empty() { tr("нет слайдов", "keine Folien").to_string() } else { errors.join("; ") };
+        let msg = if errors.is_empty() { tr("нет слайдов", "keine Folien", "no slides").to_string() } else { errors.join("; ") };
         *rt.error.lock() = Some(msg);
     }
     let mut cache: HashMap<usize, Cached> = HashMap::new();
@@ -509,7 +509,7 @@ fn worker(spec: PresentSpec, rt: Arc<InputRuntime>, w: u32, h: u32) {
             && cache.get(&index).is_some_and(|c| c.at.elapsed().as_secs() >= spec.web_refresh as u64);
         if (!cache.contains_key(&index) && !failed.contains_key(&index)) || stale {
             if !stale {
-                rt.slides.lock().status = format!("{} {}…", tr("Загрузка", "Lade"), slides[index].1);
+                rt.slides.lock().status = format!("{} {}…", tr("Загрузка", "Lade", "Loading"), slides[index].1);
             }
             match render(slide, &spec, &tmp, w, h, &rt) {
                 Ok(f) => {

@@ -1,5 +1,7 @@
 use crate::i18n::tr;
 use crate::input::InputKind;
+use crate::compositor::Frame;
+use crate::mixer::SharedViews;
 use crate::studio::{Effect, OvState, Shared, Studio};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -109,6 +111,7 @@ fn state_json(s: &Studio) -> String {
                 "active": s.program == Some(i.cfg.id),
                 "preview": s.preview == Some(i.cfg.id),
                 "audio": i.cfg.audio_on,
+                "hasAudio": i.rt.has_audio.load(Ordering::SeqCst) || matches!(i.cfg.kind, InputKind::AudioDevice { .. }),
                 "volume": (i.cfg.volume * 100.0).round(),
                 "overlays": (0..4).filter(|k| s.overlays[*k].shows(i.cfg.id)).map(|k| k + 1).collect::<Vec<_>>(),
                 "slides": matches!(i.cfg.kind, InputKind::Presentation(_)).then(|| {
@@ -123,7 +126,10 @@ fn state_json(s: &Studio) -> String {
         "inputs": inputs,
         "recording": s.outputs.record.is_some(),
         "streaming": s.outputs.streaming(),
+        "multiCorder": !s.outputs.multicorder.is_empty(),
+        "playList": s.playlist_active,
         "fadeToBlack": s.ftb_on,
+        "master": {"volume": (s.master.volume * 100.0).round(), "muted": s.master.muted},
         "transitions": s.transitions.iter().map(|t| serde_json::json!({"effect": t.effect.name(), "duration": t.duration_ms})).collect::<Vec<_>>(),
     })
     .to_string()
@@ -131,8 +137,8 @@ fn state_json(s: &Studio) -> String {
 
 fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), String> {
     let input = || -> Result<u32, String> {
-        let key = q.get("input").ok_or(tr("Не указан параметр Input", "Parameter Input fehlt"))?;
-        s.resolve(key).ok_or_else(|| trf!("Вход «{key}» не найден", "Eingang „{key}“ nicht gefunden"))
+        let key = q.get("input").ok_or(tr("Не указан параметр Input", "Parameter Input fehlt", "Parameter Input is missing"))?;
+        s.resolve(key).ok_or_else(|| trf!("Вход «{key}» не найден", "Eingang „{key}“ nicht gefunden", "Input “{key}” not found"))
     };
     let target = || -> Option<u32> { q.get("input").and_then(|k| s.resolve(k)) };
     let value = q.get("value").cloned().unwrap_or_default();
@@ -161,9 +167,9 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
             s.overlays_off();
             return Ok(());
         }
-        let ch = rest.chars().next().and_then(|c| c.to_digit(10)).ok_or(tr("Неверный номер оверлея", "Ungültige Overlay-Nummer"))? as usize;
+        let ch = rest.chars().next().and_then(|c| c.to_digit(10)).ok_or(tr("Неверный номер оверлея", "Ungültige Overlay-Nummer", "Invalid overlay number"))? as usize;
         if !(1..=4).contains(&ch) {
-            return Err(tr("Номер оверлея 1..4", "Overlay-Nummer 1..4").into());
+            return Err(tr("Номер оверлея 1..4", "Overlay-Nummer 1..4", "Overlay number 1..4").into());
         }
         let ch = ch - 1;
         match &rest[1..] {
@@ -176,7 +182,7 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
                 s.overlay_in(ch, id);
             }
             "out" | "off" => s.overlay_out(ch),
-            _ => return Err(trf!("Неизвестная функция {f}", "Unbekannte Funktion {f}")),
+            _ => return Err(trf!("Неизвестная функция {f}", "Unbekannte Funktion {f}", "Unknown function {f}")),
         }
         return Ok(());
     }
@@ -224,11 +230,11 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         "nextitem" | "previousitem" | "selectindex" | "lastitem" | "scrollup" | "scrolldown" | "setscroll" => {
             let id = match q.get("input") {
                 Some(_) => input()?,
-                None => s.slide_target().ok_or(tr("Нет входа-презентации в эфире или предпросмотре", "Keine Präsentation in Programm oder Vorschau"))?,
+                None => s.slide_target().ok_or(tr("Нет входа-презентации в эфире или предпросмотре", "Keine Präsentation in Programm oder Vorschau", "No presentation in program or preview"))?,
             };
-            let i = s.find(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden"))?;
+            let i = s.find(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden", "Input not found"))?;
             if !matches!(i.cfg.kind, InputKind::Presentation(_)) {
-                return Err(tr("Вход не является презентацией", "Eingang ist keine Präsentation").into());
+                return Err(tr("Вход не является презентацией", "Eingang ist keine Präsentation", "Input is not a presentation").into());
             }
             let mut c = i.rt.slides.lock();
             match fl.as_str() {
@@ -249,7 +255,7 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         "nextplaylistentry" => s.playlist_next(),
         "play" | "pause" | "playpause" | "restart" | "loopon" | "loopoff" | "setposition" => {
             let id = input()?;
-            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden"))?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden", "Input not found"))?;
             let rt = i.rt.clone();
             match fl.as_str() {
                 "play" => rt.play(),
@@ -272,7 +278,7 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         }
         "setvolume" | "audioon" | "audiooff" | "audio" | "setbalance" | "audioautoon" | "audioautooff" | "solo" => {
             let id = input()?;
-            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden"))?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden", "Input not found"))?;
             match fl.as_str() {
                 "setvolume" => i.cfg.volume = (num(100.0) / 100.0).clamp(0.0, 1.0),
                 "audioon" => i.cfg.audio_on = true,
@@ -290,8 +296,8 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         "setheadphonesvolume" => s.master.phones_volume = (num(80.0) / 100.0).clamp(0.0, 1.0),
         "settext" | "startcountdown" | "stopcountdown" | "resetcountdown" | "setcountdown" => {
             let id = input()?;
-            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden"))?;
-            let InputKind::Title(spec) = &mut i.cfg.kind else { return Err(tr("Вход не является титром", "Eingang ist kein Titel").into()) };
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden", "Input not found"))?;
+            let InputKind::Title(spec) = &mut i.cfg.kind else { return Err(tr("Вход не является титром", "Eingang ist kein Titel", "Input is not a title").into()) };
             match fl.as_str() {
                 "settext" => spec.text = value.clone(),
                 "setcountdown" => spec.countdown_secs = num(300.0).max(0.0) as u32,
@@ -302,7 +308,7 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         }
         "setzoom" | "setpanx" | "setpany" | "setalpha" => {
             let id = input()?;
-            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden"))?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden", "Input not found"))?;
             match fl.as_str() {
                 "setzoom" => i.cfg.pos.zoom = num(1.0).clamp(0.01, 5.0),
                 "setpanx" => i.cfg.pos.pan_x = num(0.0).clamp(-2.0, 2.0),
@@ -333,11 +339,11 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
                 "presentation" | "powerpoint" | "pdf" | "web" | "browser" | "slides" => {
                     let items: Vec<String> = arg.split('|').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
                     if items.is_empty() {
-                        return Err(tr("Value=Presentation|файл_или_адрес|…", "Value=Presentation|Datei_oder_Adresse|…").into());
+                        return Err(tr("Value=Presentation|файл_или_адрес|…", "Value=Presentation|Datei_oder_Adresse|…", "Value=Presentation|file_or_address|…").into());
                     }
                     InputKind::Presentation(crate::input::PresentSpec { items, ..Default::default() })
                 }
-                other => return Err(trf!("Неизвестный тип входа {other}", "Unbekannter Eingangstyp {other}")),
+                other => return Err(trf!("Неизвестный тип входа {other}", "Unbekannter Eingangstyp {other}", "Unknown input type {other}")),
             };
             let name = q.get("title").cloned();
             s.add_input(kind, name);
@@ -348,10 +354,10 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         }
         "setlayer" | "setmultiviewoverlay" => {
             let id = input()?;
-            let (idx, key) = value.split_once(',').ok_or(tr("Value=номер_слоя,вход", "Value=Ebenennummer,Eingang"))?;
-            let idx: usize = idx.trim().parse::<usize>().map_err(|_| tr("номер слоя", "Ebenennummer"))?.max(1) - 1;
-            let other = s.resolve(key).ok_or(tr("Вход слоя не найден", "Eingang der Ebene nicht gefunden"))?;
-            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden"))?;
+            let (idx, key) = value.split_once(',').ok_or(tr("Value=номер_слоя,вход", "Value=Ebenennummer,Eingang", "Value=layer_number,input"))?;
+            let idx: usize = idx.trim().parse::<usize>().map_err(|_| tr("номер слоя", "Ebenennummer", "layer number"))?.max(1) - 1;
+            let other = s.resolve(key).ok_or(tr("Вход слоя не найден", "Eingang der Ebene nicht gefunden", "Layer input not found"))?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden", "Input not found"))?;
             while i.cfg.layers.len() <= idx {
                 let n = i.cfg.layers.len() as f32;
                 i.cfg.layers.push(crate::input::Layer {
@@ -368,14 +374,14 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
             let id = input()?;
             let v: Vec<f32> = value.split(',').filter_map(|x| x.trim().parse().ok()).collect();
             if v.len() != 4 {
-                return Err(tr("Value=слева,сверху,справа,снизу (0..1)", "Value=links,oben,rechts,unten (0..1)").into());
+                return Err(tr("Value=слева,сверху,справа,снизу (0..1)", "Value=links,oben,rechts,unten (0..1)", "Value=left,top,right,bottom (0..1)").into());
             }
-            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden"))?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden", "Input not found"))?;
             i.cfg.pos.crop = [v[0].clamp(0.0, 1.0), v[1].clamp(0.0, 1.0), v[2].clamp(0.0, 1.0), v[3].clamp(0.0, 1.0)];
         }
         "setbrightness" | "setcontrast" | "setsaturation" => {
             let id = input()?;
-            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden"))?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden", "Input not found"))?;
             match fl.as_str() {
                 "setbrightness" => i.cfg.color.brightness = num(0.0).clamp(-1.0, 1.0),
                 "setcontrast" => i.cfg.color.contrast = num(1.0).clamp(0.0, 3.0),
@@ -384,7 +390,7 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         }
         "chromakeyon" | "chromakeyoff" | "setchromakeycolor" | "setchromakeytolerance" => {
             let id = input()?;
-            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden"))?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden", "Input not found"))?;
             match fl.as_str() {
                 "chromakeyon" => i.cfg.chroma.enabled = true,
                 "chromakeyoff" => i.cfg.chroma.enabled = false,
@@ -416,10 +422,10 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
             }
         }
         "setstreamurl" => {
-            let (n, url) = value.split_once(',').ok_or(tr("Value=номер,адрес", "Value=Nummer,Adresse"))?;
-            let n: usize = n.trim().parse::<usize>().map_err(|_| tr("номер направления 1..3", "Zielnummer 1..3"))?;
+            let (n, url) = value.split_once(',').ok_or(tr("Value=номер,адрес", "Value=Nummer,Adresse", "Value=number,address"))?;
+            let n: usize = n.trim().parse::<usize>().map_err(|_| tr("номер направления 1..3", "Zielnummer 1..3", "destination number 1..3"))?;
             if !(1..=3).contains(&n) {
-                return Err(tr("номер направления 1..3", "Zielnummer 1..3").into());
+                return Err(tr("номер направления 1..3", "Zielnummer 1..3", "destination number 1..3").into());
             }
             let d = &mut s.settings.streams[n - 1];
             d.url = url.trim().to_string();
@@ -443,7 +449,7 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         "savepreset" | "openpreset" => {
             let path = std::path::PathBuf::from(value.trim());
             if value.trim().is_empty() {
-                return Err(tr("Value=путь к файлу .fmx", "Value=Pfad zur .fmx-Datei").into());
+                return Err(tr("Value=путь к файлу .fmx", "Value=Pfad zur .fmx-Datei", "Value=path to the .fmx file").into());
             }
             if fl == "savepreset" {
                 crate::preset::save_preset(&path, &s.to_preset()).map_err(|e| format!("{e:#}"))?;
@@ -460,14 +466,131 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
                 i.cfg.name = value.clone();
             }
         }
-        _ => return Err(trf!("Неизвестная функция {f}", "Unbekannte Funktion {f}")),
+        _ => return Err(trf!("Неизвестная функция {f}", "Unbekannte Funktion {f}", "Unknown function {f}")),
     }
     Ok(())
 }
 
 const PAGE: &str = include_str!("web.html");
 
-pub fn spawn(studio: Shared, port: u16) {
+pub const DISCOVERY_PORT: u16 = 53588;
+
+pub fn host_name() -> String {
+    std::env::var("COMPUTERNAME")
+        .ok()
+        .or_else(|| std::fs::read_to_string("/etc/hostname").ok().map(|s| s.trim().to_string()))
+        .or_else(|| std::env::var("HOSTNAME").ok())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "FerroMix".into())
+}
+
+pub fn local_ips() -> Vec<std::net::Ipv4Addr> {
+    let virt = ["docker", "br-", "veth", "virbr", "vethernet", "virtualbox", "vmware", "vbox", "tun", "tap", "wg", "clash", "zerotier", "tailscale", "hyper-v", "loopback", "lo"];
+    let mut v: Vec<(u32, std::net::Ipv4Addr)> = local_ip_address::list_afinet_netifas()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(name, ip)| match ip {
+            std::net::IpAddr::V4(ip) if !ip.is_loopback() && !ip.is_link_local() && !ip.is_unspecified() => {
+                let o = ip.octets();
+                let range = if o[0] == 192 && o[1] == 168 {
+                    0
+                } else if o[0] == 10 {
+                    1
+                } else if o[0] == 172 && (16..32).contains(&o[1]) {
+                    2
+                } else if o[0] == 198 && (o[1] == 18 || o[1] == 19) {
+                    9
+                } else {
+                    5
+                };
+                let n = name.to_lowercase();
+                let penalty = if virt.iter().any(|x| n.starts_with(x) || n.contains(x)) { 10 } else { 0 };
+                Some((range + penalty, ip))
+            }
+            _ => None,
+        })
+        .collect();
+    v.sort_by_key(|x| x.0);
+    let mut out: Vec<std::net::Ipv4Addr> = Vec::new();
+    for (_, ip) in v {
+        if !out.contains(&ip) {
+            out.push(ip);
+        }
+    }
+    out
+}
+
+pub fn new_pin() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+    h.write_u32(std::process::id());
+    format!("{:06}", h.finish() % 1_000_000)
+}
+
+fn info_json(s: &Studio, port: u16) -> String {
+    serde_json::json!({
+        "app": "FerroMix",
+        "version": env!("CARGO_PKG_VERSION"),
+        "name": host_name(),
+        "port": port,
+        "pin": s.settings.remote_pin_enabled && !s.settings.remote_pin.is_empty(),
+        "lang": crate::i18n::current().code(),
+        "addresses": local_ips().iter().map(|i| i.to_string()).collect::<Vec<_>>(),
+    })
+    .to_string()
+}
+
+fn jpeg(f: &Frame, width: u32, quality: u8) -> Option<Vec<u8>> {
+    let img = image::RgbaImage::from_raw(f.w, f.h, f.data.to_vec())?;
+    let w = width.clamp(64, 1920).min(f.w.max(1));
+    let h = ((f.h as u64 * w as u64) / f.w.max(1) as u64).max(1) as u32;
+    let small = if w == f.w { img } else { image::imageops::resize(&img, w, h, image::imageops::FilterType::Triangle) };
+    let rgb = image::DynamicImage::ImageRgba8(small).to_rgb8();
+    let mut out = Vec::new();
+    let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality.clamp(20, 95));
+    enc.encode_image(&rgb).ok()?;
+    Some(out)
+}
+
+fn authorized(req: &tiny_http::Request, q: &HashMap<String, String>, studio: &Shared) -> bool {
+    if req.remote_addr().is_some_and(|a| a.ip().is_loopback()) {
+        return true;
+    }
+    let (enabled, pin) = {
+        let s = studio.lock();
+        (s.settings.remote_pin_enabled, s.settings.remote_pin.clone())
+    };
+    if !enabled || pin.is_empty() {
+        return true;
+    }
+    let header = req
+        .headers()
+        .iter()
+        .find(|h| h.field.equiv("X-FerroMix-Pin"))
+        .map(|h| h.value.as_str().trim().to_string());
+    header.as_deref() == Some(pin.as_str()) || q.get("pin").map(|p| p.trim()) == Some(pin.as_str())
+}
+
+fn spawn_discovery(studio: Shared, port: u16) {
+    std::thread::Builder::new()
+        .name("ferromix-discovery".into())
+        .spawn(move || {
+            let Ok(sock) = std::net::UdpSocket::bind(("0.0.0.0", DISCOVERY_PORT)) else { return };
+            let mut buf = [0u8; 256];
+            loop {
+                let Ok((n, from)) = sock.recv_from(&mut buf) else { continue };
+                if !buf[..n].starts_with(b"FERROMIX_DISCOVER") {
+                    continue;
+                }
+                let reply = info_json(&studio.lock(), port);
+                let _ = sock.send_to(reply.as_bytes(), from);
+            }
+        })
+        .ok();
+}
+
+pub fn spawn(studio: Shared, views: SharedViews, port: u16) {
     std::thread::Builder::new()
         .name("ferromix-api".into())
         .spawn(move || {
@@ -479,44 +602,76 @@ pub fn spawn(studio: Shared, port: u16) {
                 }
             }
             let Some((server, port)) = found else {
-                studio.lock().log(trf!("Веб-API: порты {port}…{} заняты", "Web-API: Ports {port}…{} sind belegt", port.saturating_add(9)));
+                studio.lock().log(trf!("Веб-API: порты {port}…{} заняты", "Web-API: Ports {port}…{} sind belegt", "Web API: ports {port}…{} are in use", port.saturating_add(9)));
                 return;
             };
             {
                 let mut s = studio.lock();
                 s.api_url = Some(format!("http://localhost:{port}/"));
-                s.log(trf!("Веб-контроллер: http://localhost:{port}/", "Web-Controller: http://localhost:{port}/"));
+                s.api_port_actual = Some(port);
+                s.log(trf!("Веб-контроллер: http://localhost:{port}/", "Web-Controller: http://localhost:{port}/", "Web controller: http://localhost:{port}/"));
             }
+            spawn_discovery(studio.clone(), port);
             for req in server.incoming_requests() {
                 let url = req.url().to_string();
                 let (path, query) = url.split_once('?').unwrap_or((&url, ""));
                 let q = parse_query(query);
-                let (body, ctype, code) = match path.trim_end_matches('/') {
-                    "" | "/index.html" => (PAGE.to_string(), "text/html; charset=utf-8", 200),
-                    "/api" | "/API" => {
-                        let mut s = studio.lock();
-                        match q.get("function") {
-                            None => (state_xml(&s), "text/xml; charset=utf-8", 200),
-                            Some(f) => match call(&mut s, f, &q) {
-                                Ok(()) => ("Function completed successfully.".to_string(), "text/plain; charset=utf-8", 200),
-                                Err(e) => (e, "text/plain; charset=utf-8", 500),
-                            },
+                let path = path.trim_end_matches('/').to_string();
+                let open = matches!(path.as_str(), "" | "/index.html" | "/api/info");
+                let text = |s: String, ct: &'static str, code: u16| (s.into_bytes(), ct, code);
+                let (body, ctype, code): (Vec<u8>, &str, u16) = if !open && !authorized(&req, &q, &studio) {
+                    text(tr("Нужен PIN", "PIN erforderlich", "PIN required").to_string(), "text/plain; charset=utf-8", 401)
+                } else {
+                    match path.as_str() {
+                        "" | "/index.html" => text(PAGE.to_string(), "text/html; charset=utf-8", 200),
+                        "/api/info" => text(info_json(&studio.lock(), port), "application/json; charset=utf-8", 200),
+                        "/api" | "/API" => {
+                            let mut s = studio.lock();
+                            match q.get("function") {
+                                None => text(state_xml(&s), "text/xml; charset=utf-8", 200),
+                                Some(f) => match call(&mut s, f, &q) {
+                                    Ok(()) => text("Function completed successfully.".to_string(), "text/plain; charset=utf-8", 200),
+                                    Err(e) => text(e, "text/plain; charset=utf-8", 500),
+                                },
+                            }
                         }
+                        "/api/json" => text(state_json(&studio.lock()), "application/json; charset=utf-8", 200),
+                        "/api/log" => {
+                            let s = studio.lock();
+                            let t = s.log.iter().map(|(t, m)| format!("{t} {m}\n")).collect::<String>();
+                            text(t, "text/plain; charset=utf-8", 200)
+                        }
+                        "/api/frame" | "/api/thumb" => {
+                            let w = q.get("w").and_then(|v| v.parse().ok()).unwrap_or(480);
+                            let quality = q.get("q").and_then(|v| v.parse().ok()).unwrap_or(70);
+                            let frame = if path == "/api/frame" {
+                                let v = views.lock();
+                                match q.get("src").map(|s| s.to_lowercase()).as_deref() {
+                                    Some("preview") => v.preview.clone(),
+                                    _ => v.program.clone(),
+                                }
+                            } else {
+                                let id = q.get("input").and_then(|k| studio.lock().resolve(k));
+                                id.and_then(|id| views.lock().thumbs.get(&id).cloned())
+                            };
+                            match frame.and_then(|f| jpeg(&f, w, quality)) {
+                                Some(b) => (b, "image/jpeg", 200),
+                                None => text("No frame".into(), "text/plain; charset=utf-8", 404),
+                            }
+                        }
+                        _ => text("Not found".to_string(), "text/plain; charset=utf-8", 404),
                     }
-                    "/api/json" => (state_json(&studio.lock()), "application/json; charset=utf-8", 200),
-                    "/api/log" => {
-                        let s = studio.lock();
-                        let text = s.log.iter().map(|(t, m)| format!("{t} {m}\n")).collect::<String>();
-                        (text, "text/plain; charset=utf-8", 200)
-                    }
-                    _ => ("Not found".to_string(), "text/plain; charset=utf-8", 404),
                 };
                 let header = tiny_http::Header::from_bytes(&b"Content-Type"[..], ctype.as_bytes()).unwrap();
                 let cors = tiny_http::Header::from_bytes(&b"Access-Control-Allow-Origin"[..], &b"*"[..]).unwrap();
-                let resp = tiny_http::Response::from_string(body)
+                let cors_h = tiny_http::Header::from_bytes(&b"Access-Control-Allow-Headers"[..], &b"X-FerroMix-Pin"[..]).unwrap();
+                let nocache = tiny_http::Header::from_bytes(&b"Cache-Control"[..], &b"no-store"[..]).unwrap();
+                let resp = tiny_http::Response::from_data(body)
                     .with_status_code(code)
                     .with_header(header)
-                    .with_header(cors);
+                    .with_header(cors)
+                    .with_header(cors_h)
+                    .with_header(nocache);
                 let _ = req.respond(resp);
             }
         })

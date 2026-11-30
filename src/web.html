@@ -44,8 +44,9 @@ button.rec.on { background:var(--rec); border-color:var(--rec); }
 <div class="grid" id="inputs"></div>
 <script>
 const L = {
-  de: {title:'FerroMix — Web-Controller', rec:'Aufnahme', str:'Streaming', snap:'Standbild', ovoff:'Overlays aus', ms:'ms', prev:'Vorschau', aon:'Ton an', aoff:'Ton aus', nolink:'Keine Verbindung zu FerroMix', slides:'Folien'},
-  ru: {title:'FerroMix — веб-пульт', rec:'Запись', str:'Трансляция', snap:'Снимок', ovoff:'Оверлеи выкл.', ms:'мс', prev:'Превью', aon:'Звук вкл.', aoff:'Звук выкл.', nolink:'Нет связи с FerroMix', slides:'Слайды'}
+  de: {pinq:'PIN aus FerroMix (Hilfe → Mobile Fernsteuerung):', title:'FerroMix — Web-Controller', rec:'Aufnahme', str:'Streaming', snap:'Standbild', ovoff:'Overlays aus', ms:'ms', prev:'Vorschau', aon:'Ton an', aoff:'Ton aus', nolink:'Keine Verbindung zu FerroMix', slides:'Folien'},
+  en: {pinq:'PIN from FerroMix (Help → Mobile remote):', title:'FerroMix — web controller', rec:'Record', str:'Stream', snap:'Snapshot', ovoff:'Overlays off', ms:'ms', prev:'Preview', aon:'Audio on', aoff:'Audio off', nolink:'No connection to FerroMix', slides:'Slides'},
+  ru: {pinq:'PIN из FerroMix (Справка → Мобильное управление):', title:'FerroMix — веб-пульт', rec:'Запись', str:'Трансляция', snap:'Снимок', ovoff:'Оверлеи выкл.', ms:'мс', prev:'Превью', aon:'Звук вкл.', aoff:'Звук выкл.', nolink:'Нет связи с FerroMix', slides:'Слайды'}
 };
 let T = L.de;
 function applyLang(code) {
@@ -55,16 +56,29 @@ function applyLang(code) {
   document.querySelectorAll('[data-t]').forEach(e => e.textContent = T[e.dataset.t]);
 }
 applyLang('de');
+function pin() { try { return localStorage.getItem('ferromix-pin') || ''; } catch (e) { return ''; } }
+async function get(url) {
+  let r = await fetch(url, {headers: {'X-FerroMix-Pin': pin()}});
+  if (r.status === 401 && !window.pinCancelled) {
+    const p = prompt(T.pinq, '');
+    if (p === null) { window.pinCancelled = true; return r; }
+    try { localStorage.setItem('ferromix-pin', p.trim()); } catch (e) {}
+    r = await fetch(url, {headers: {'X-FerroMix-Pin': pin()}});
+  }
+  return r;
+}
 async function f(fn, extra) {
   const q = new URLSearchParams(Object.assign({Function: fn}, extra || {}));
-  const r = await fetch('/api/?' + q.toString());
+  const r = await get('/api/?' + q.toString());
   document.getElementById('msg').textContent = await r.text();
   refresh();
 }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
 async function refresh() {
   try {
-    const s = await (await fetch('/api/json')).json();
+    const r = await get('/api/json');
+    if (!r.ok) { document.getElementById('msg').textContent = await r.text(); return; }
+    const s = await r.json();
     applyLang(s.lang);
     document.getElementById('rec').classList.toggle('on', s.recording);
     document.getElementById('str').classList.toggle('on', s.streaming);

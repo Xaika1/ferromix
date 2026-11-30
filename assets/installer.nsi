@@ -53,17 +53,23 @@ VIAddVersionKey "LegalCopyright" "FerroMix"
 !insertmacro MUI_UNPAGE_INSTFILES
 
 !insertmacro MUI_LANGUAGE "German"
+!insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Russian"
 
 LangString RunText ${LANG_GERMAN} "FerroMix starten"
+LangString RunText ${LANG_ENGLISH} "Launch FerroMix"
 LangString RunText ${LANG_RUSSIAN} "Запустить FerroMix"
 LangString CheckLink ${LANG_GERMAN} "FerroMix Startprüfung (Protokoll)"
+LangString CheckLink ${LANG_ENGLISH} "FerroMix launch check (log)"
 LangString CheckLink ${LANG_RUSSIAN} "FerroMix — проверка запуска (журнал)"
 LangString UninstLink ${LANG_GERMAN} "FerroMix deinstallieren"
+LangString UninstLink ${LANG_ENGLISH} "Uninstall FerroMix"
 LangString UninstLink ${LANG_RUSSIAN} "Удалить FerroMix"
 LangString SecMainName ${LANG_GERMAN} "FerroMix (erforderlich)"
+LangString SecMainName ${LANG_ENGLISH} "FerroMix (required)"
 LangString SecMainName ${LANG_RUSSIAN} "FerroMix (обязательно)"
 LangString SecDesktopName ${LANG_GERMAN} "Desktop-Verknüpfung"
+LangString SecDesktopName ${LANG_ENGLISH} "Desktop shortcut"
 LangString SecDesktopName ${LANG_RUSSIAN} "Ярлык на рабочем столе"
 
 Function .onInit

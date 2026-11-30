@@ -57,7 +57,7 @@ fn main() -> eframe::Result {
     use_bundled_gstreamer();
     i18n::set(preset::load_settings().language);
     if let Err(e) = gstreamer::init() {
-        eprintln!("{}", trf!("Не удалось инициализировать GStreamer: {e}", "GStreamer konnte nicht initialisiert werden: {e}"));
+        eprintln!("{}", trf!("Не удалось инициализировать GStreamer: {e}", "GStreamer konnte nicht initialisiert werden: {e}", "Could not initialise GStreamer: {e}"));
     }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
