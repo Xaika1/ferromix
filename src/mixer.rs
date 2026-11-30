@@ -374,8 +374,8 @@ fn run(studio: Shared, views: SharedViews, ctx: egui::Context) {
                     .join(format!("FerroMix_{}.png", chrono::Local::now().format("%Y-%m-%d_%H-%M-%S")));
                 let res = image::save_buffer(&path, &p.data, p.w, p.h, image::ExtendedColorType::Rgba8);
                 let msg = match res {
-                    Ok(_) => format!("Снимок сохранён: {}", path.display()),
-                    Err(e) => format!("Снимок: {e}"),
+                    Ok(_) => trf!("Снимок сохранён: {}", "Standbild gespeichert: {}", path.display()),
+                    Err(e) => trf!("Снимок: {e}", "Standbild: {e}"),
                 };
                 st.lock().log(msg);
             });

@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use crate::compositor::Frame;
 use gst::prelude::*;
 use gstreamer as gst;
@@ -47,7 +48,7 @@ pub struct TitleSpec {
 impl Default for TitleSpec {
     fn default() -> Self {
         Self {
-            text: "Заголовок".into(),
+            text: tr("Заголовок", "Überschrift").into(),
             font_size: 64.0,
             bold: true,
             color: [255, 255, 255, 255],
@@ -66,6 +67,23 @@ impl Default for TitleSpec {
 }
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
+#[serde(default)]
+pub struct PresentSpec {
+    pub items: Vec<String>,
+    pub auto_secs: f32,
+    pub wrap: bool,
+    pub fit_width: bool,
+    pub web_screens: u32,
+    pub web_refresh: u32,
+}
+
+impl Default for PresentSpec {
+    fn default() -> Self {
+        Self { items: Vec::new(), auto_secs: 0.0, wrap: false, fit_width: false, web_screens: 3, web_refresh: 0 }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
 pub enum InputKind {
     Video { path: String },
     Image { path: String },
@@ -77,21 +95,23 @@ pub enum InputKind {
     TestPattern { pattern: String, tone: bool },
     Stream { url: String },
     MultiView,
+    Presentation(PresentSpec),
 }
 
 impl InputKind {
     pub fn label(&self) -> &'static str {
         match self {
-            InputKind::Video { .. } => "Видео",
-            InputKind::Image { .. } => "Изображение",
-            InputKind::Camera { .. } => "Камера",
-            InputKind::AudioDevice { .. } => "Аудио",
-            InputKind::Screen { .. } => "Экран",
-            InputKind::Colour { .. } => "Цвет",
-            InputKind::Title(_) => "Титр",
-            InputKind::TestPattern { .. } => "Тест",
-            InputKind::Stream { .. } => "Поток",
-            InputKind::MultiView => "Мультивью",
+            InputKind::Video { .. } => tr("Видео", "Video"),
+            InputKind::Image { .. } => tr("Изображение", "Bild"),
+            InputKind::Camera { .. } => tr("Камера", "Kamera"),
+            InputKind::AudioDevice { .. } => tr("Аудио", "Audio"),
+            InputKind::Screen { .. } => tr("Экран", "Bildschirm"),
+            InputKind::Colour { .. } => tr("Цвет", "Farbe"),
+            InputKind::Title(_) => tr("Титр", "Titel"),
+            InputKind::TestPattern { .. } => tr("Тест", "Test"),
+            InputKind::Stream { .. } => tr("Поток", "Stream"),
+            InputKind::MultiView => tr("Мультивью", "Multiview"),
+            InputKind::Presentation(_) => tr("Презентация", "Präsentation"),
         }
     }
 
@@ -107,6 +127,7 @@ impl InputKind {
             InputKind::TestPattern { .. } => "Test",
             InputKind::Stream { .. } => "Stream",
             InputKind::MultiView => "Virtual",
+            InputKind::Presentation(_) => "Presentation",
         }
     }
 
@@ -278,6 +299,88 @@ pub struct InputRuntime {
     pub closed: AtomicBool,
     pub playing: AtomicBool,
     pub countdown: Mutex<Countdown>,
+    pub slides: Mutex<SlideCtl>,
+}
+
+pub struct SlideCtl {
+    pub index: usize,
+    pub count: usize,
+    pub scroll: f32,
+    pub scroll_step: f32,
+    pub can_scroll: bool,
+    pub labels: Vec<String>,
+    pub status: String,
+    pub auto_secs: f32,
+    pub wrap: bool,
+    pub since: Instant,
+}
+
+impl Default for SlideCtl {
+    fn default() -> Self {
+        Self {
+            index: 0,
+            count: 0,
+            scroll: 0.0,
+            scroll_step: 0.25,
+            can_scroll: false,
+            labels: Vec::new(),
+            status: String::new(),
+            auto_secs: 0.0,
+            wrap: false,
+            since: Instant::now(),
+        }
+    }
+}
+
+impl SlideCtl {
+    pub fn goto(&mut self, i: usize) {
+        if self.count == 0 {
+            return;
+        }
+        let i = i.min(self.count - 1);
+        if i != self.index {
+            self.scroll = 0.0;
+        }
+        self.index = i;
+        self.since = Instant::now();
+    }
+
+    pub fn next(&mut self) {
+        if self.count == 0 {
+            return;
+        }
+        if self.index + 1 < self.count {
+            self.goto(self.index + 1);
+        } else if self.wrap {
+            self.goto(0);
+        }
+    }
+
+    pub fn prev(&mut self) {
+        if self.count == 0 {
+            return;
+        }
+        if self.index > 0 {
+            self.goto(self.index - 1);
+        } else if self.wrap {
+            self.goto(self.count - 1);
+        }
+    }
+
+    pub fn last(&mut self) {
+        if self.count > 0 {
+            self.goto(self.count - 1);
+        }
+    }
+
+    pub fn scroll_by(&mut self, dir: f32) {
+        self.scroll = (self.scroll + dir * self.scroll_step).clamp(0.0, 1.0);
+        self.since = Instant::now();
+    }
+
+    pub fn label(&self) -> String {
+        self.labels.get(self.index).cloned().unwrap_or_default()
+    }
 }
 
 impl InputRuntime {
@@ -294,6 +397,7 @@ impl InputRuntime {
             closed: AtomicBool::new(false),
             playing: AtomicBool::new(false),
             countdown: Mutex::new(Countdown::default()),
+            slides: Mutex::new(SlideCtl::default()),
         })
     }
 

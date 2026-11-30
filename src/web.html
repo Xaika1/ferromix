@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru">
+<html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FerroMix — веб-пульт</title>
+<title>FerroMix</title>
 <style>
 :root { --bg:#1b1b1f; --panel:#26262b; --text:#e8e8ea; --muted:#9a9aa3; --live:#26a641; --prev:#e88c18; --rec:#c82828; }
 * { box-sizing:border-box; }
@@ -25,24 +25,36 @@ button.rec.on { background:var(--rec); border-color:var(--rec); }
 </style>
 </head>
 <body>
-<h1>FerroMix — веб-пульт</h1>
+<h1 data-t="title"></h1>
 <div class="row">
   <button onclick="f('Cut')">Cut</button>
-  <button onclick="f('Transition1')" id="t1">Переход 1</button>
-  <button onclick="f('Transition2')" id="t2">Переход 2</button>
-  <button onclick="f('Transition3')" id="t3">Переход 3</button>
-  <button onclick="f('Transition4')" id="t4">Переход 4</button>
+  <button onclick="f('Transition1')" id="t1"></button>
+  <button onclick="f('Transition2')" id="t2"></button>
+  <button onclick="f('Transition3')" id="t3"></button>
+  <button onclick="f('Transition4')" id="t4"></button>
   <button onclick="f('FadeToBlack')" id="ftb">FTB</button>
 </div>
 <div class="row">
-  <button class="rec" id="rec" onclick="f('StartStopRecording')">Запись</button>
-  <button class="rec" id="str" onclick="f('StartStopStreaming')">Трансляция</button>
-  <button onclick="f('Snapshot')">Снимок</button>
-  <button onclick="f('OverlayInputAllOff')">Оверлеи выкл.</button>
+  <button class="rec" id="rec" onclick="f('StartStopRecording')" data-t="rec"></button>
+  <button class="rec" id="str" onclick="f('StartStopStreaming')" data-t="str"></button>
+  <button onclick="f('Snapshot')" data-t="snap"></button>
+  <button onclick="f('OverlayInputAllOff')" data-t="ovoff"></button>
 </div>
 <div id="msg"></div>
 <div class="grid" id="inputs"></div>
 <script>
+const L = {
+  de: {title:'FerroMix — Web-Controller', rec:'Aufnahme', str:'Streaming', snap:'Standbild', ovoff:'Overlays aus', ms:'ms', prev:'Vorschau', aon:'Ton an', aoff:'Ton aus', nolink:'Keine Verbindung zu FerroMix', slides:'Folien'},
+  ru: {title:'FerroMix — веб-пульт', rec:'Запись', str:'Трансляция', snap:'Снимок', ovoff:'Оверлеи выкл.', ms:'мс', prev:'Превью', aon:'Звук вкл.', aoff:'Звук выкл.', nolink:'Нет связи с FerroMix', slides:'Слайды'}
+};
+let T = L.de;
+function applyLang(code) {
+  T = L[code] || L.de;
+  document.documentElement.lang = code;
+  document.title = T.title;
+  document.querySelectorAll('[data-t]').forEach(e => e.textContent = T[e.dataset.t]);
+}
+applyLang('de');
 async function f(fn, extra) {
   const q = new URLSearchParams(Object.assign({Function: fn}, extra || {}));
   const r = await fetch('/api/?' + q.toString());
@@ -53,10 +65,11 @@ function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.
 async function refresh() {
   try {
     const s = await (await fetch('/api/json')).json();
+    applyLang(s.lang);
     document.getElementById('rec').classList.toggle('on', s.recording);
     document.getElementById('str').classList.toggle('on', s.streaming);
     document.getElementById('ftb').classList.toggle('on', s.fadeToBlack);
-    s.transitions.forEach((t, i) => document.getElementById('t' + (i + 1)).textContent = t.effect + ' ' + t.duration + ' мс');
+    s.transitions.forEach((t, i) => document.getElementById('t' + (i + 1)).textContent = t.effect + ' ' + t.duration + ' ' + T.ms);
     const g = document.getElementById('inputs');
     g.replaceChildren();
     for (const i of s.inputs) {
@@ -64,15 +77,24 @@ async function refresh() {
       c.appendChild(el('div', 't', i.number + '. ' + i.title));
       const b = el('div', 'b');
       const add = (label, fn, on) => { const x = el('button', on ? 'on' : '', label); x.onclick = () => f(fn, {Input: i.number}); b.appendChild(x); };
-      add('Превью', 'PreviewInput');
+      add(T.prev, 'PreviewInput');
       add('Cut', 'CutDirect');
       add('Quick Play', 'QuickPlay');
       for (let k = 1; k <= 4; k++) add('OV' + k, 'OverlayInput' + k, i.overlays.includes(k));
-      add(i.audio ? 'Звук вкл.' : 'Звук выкл.', 'Audio', i.audio);
+      add(i.audio ? T.aon : T.aoff, 'Audio', i.audio);
+      if (i.slides) {
+        const info = el('div', 't', T.slides + ': ' + i.slides.index + ' / ' + i.slides.count);
+        add('⏮', 'SelectIndex');
+        add('◀', 'PreviousItem');
+        add('▶', 'NextItem');
+        add('⇡', 'ScrollUp');
+        add('⇣', 'ScrollDown');
+        c.appendChild(info);
+      }
       c.appendChild(b);
       g.appendChild(c);
     }
-  } catch (e) { document.getElementById('msg').textContent = 'Нет связи с FerroMix'; }
+  } catch (e) { document.getElementById('msg').textContent = T.nolink; }
 }
 refresh();
 setInterval(refresh, 1500);

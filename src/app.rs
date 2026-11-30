@@ -1,3 +1,4 @@
+use crate::i18n::{Lang, tr};
 use crate::compositor::Frame;
 use crate::dialogs::{self, PropTab, Windows};
 use crate::input::InputKind;
@@ -31,6 +32,8 @@ pub enum Action {
     SaveProjectAs,
     BrowseAdd,
     PickRecordDir,
+    PresentFiles(Option<u32>),
+    PresentFolder(Option<u32>),
     Quit,
 }
 
@@ -91,6 +94,17 @@ fn set_tex(ctx: &egui::Context, slot: &mut Option<egui::TextureHandle>, name: &s
         Some(t) => t.set(im, egui::TextureOptions::LINEAR),
         None => *slot = Some(ctx.load_texture(name, im, egui::TextureOptions::LINEAR)),
     }
+}
+
+pub fn set_language(ctx: &egui::Context, s: &mut Studio, l: Lang) {
+    crate::i18n::set(l);
+    s.settings.language = l;
+    preset::save_settings(&s.settings);
+    ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Title(window_title().into()));
+}
+
+pub fn window_title() -> &'static str {
+    tr("FerroMix — студия видеомикширования", "FerroMix — Videomischstudio")
 }
 
 pub fn fmt_time(s: f64) -> String {
@@ -170,7 +184,7 @@ impl App {
         {
             let mut s = studio.lock();
             if !missing.is_empty() {
-                s.log(format!("Не найдены плагины GStreamer: {}", missing.join(", ")));
+                s.log(trf!("Не найдены плагины GStreamer: {}", "GStreamer-Plugins fehlen: {}", missing.join(", ")));
             }
             if let Some(p) = last {
                 let path = std::path::PathBuf::from(&p);
@@ -179,9 +193,9 @@ impl App {
                         Ok(pr) => {
                             s.apply_preset(pr);
                             s.preset_path = Some(path);
-                            s.log(format!("Открыт проект {p}"));
+                            s.log(trf!("Открыт проект {p}", "Projekt geöffnet: {p}"));
                         }
-                        Err(e) => s.log(format!("Проект {p}: {e:#}")),
+                        Err(e) => s.log(trf!("Проект {p}: {e:#}", "Projekt {p}: {e:#}")),
                     }
                 }
             }
@@ -282,7 +296,22 @@ impl App {
         let (ev, mods) = ctx.input(|i| {
             let mut ev: Vec<egui::Key> = Vec::new();
             for k in keys.iter().chain(fkeys.iter()).chain(
-                [egui::Key::Space, egui::Key::Enter, egui::Key::B, egui::Key::S, egui::Key::O, egui::Key::N, egui::Key::R, egui::Key::P]
+                [
+                    egui::Key::Space,
+                    egui::Key::Enter,
+                    egui::Key::B,
+                    egui::Key::S,
+                    egui::Key::O,
+                    egui::Key::N,
+                    egui::Key::R,
+                    egui::Key::P,
+                    egui::Key::ArrowRight,
+                    egui::Key::ArrowLeft,
+                    egui::Key::ArrowUp,
+                    egui::Key::ArrowDown,
+                    egui::Key::PageDown,
+                    egui::Key::PageUp,
+                ]
                     .iter(),
             ) {
                 if i.key_pressed(*k) {
@@ -326,6 +355,17 @@ impl App {
                 egui::Key::Enter => s.transition_slot(0),
                 egui::Key::B => s.toggle_ftb(),
                 egui::Key::P => s.snapshot_request = true,
+                egui::Key::ArrowRight | egui::Key::PageDown | egui::Key::ArrowLeft | egui::Key::PageUp | egui::Key::ArrowUp | egui::Key::ArrowDown => {
+                    if let Some(rt) = s.slide_target().and_then(|id| s.find(id)).map(|i| i.rt.clone()) {
+                        let mut c = rt.slides.lock();
+                        match k {
+                            egui::Key::ArrowRight | egui::Key::PageDown => c.next(),
+                            egui::Key::ArrowLeft | egui::Key::PageUp => c.prev(),
+                            egui::Key::ArrowUp => c.scroll_by(-1.0),
+                            _ => c.scroll_by(1.0),
+                        }
+                    }
+                }
                 _ => {}
             }
         }
@@ -334,85 +374,97 @@ impl App {
     fn menu(&mut self, ui: &mut egui::Ui, s: &mut Studio, actions: &mut Vec<Action>) {
         egui::Panel::top("menu").show(ui, |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
-                ui.menu_button("Файл", |ui| {
-                    if ui.button("Новый проект").clicked() {
+                ui.menu_button(tr("Файл", "Datei"), |ui| {
+                    if ui.button(tr("Новый проект", "Neues Projekt")).clicked() {
                         actions.push(Action::NewProject);
                     }
-                    if ui.button("Открыть проект…   Ctrl+O").clicked() {
+                    if ui.button(tr("Открыть проект…   Ctrl+O", "Projekt öffnen…   Strg+O")).clicked() {
                         actions.push(Action::OpenProject);
                     }
-                    if ui.button("Сохранить   Ctrl+S").clicked() {
+                    if ui.button(tr("Сохранить   Ctrl+S", "Speichern   Strg+S")).clicked() {
                         actions.push(Action::SaveProject);
                     }
-                    if ui.button("Сохранить как…").clicked() {
+                    if ui.button(tr("Сохранить как…", "Speichern unter…")).clicked() {
                         actions.push(Action::SaveProjectAs);
                     }
                     ui.separator();
-                    if ui.button("Выход").clicked() {
+                    if ui.button(tr("Выход", "Beenden")).clicked() {
                         actions.push(Action::Quit);
                     }
                 });
-                ui.menu_button("Входы", |ui| {
-                    if ui.button("Добавить вход…").clicked() {
+                ui.menu_button(tr("Входы", "Eingänge"), |ui| {
+                    if ui.button(tr("Добавить вход…", "Eingang hinzufügen…")).clicked() {
                         self.w.add.open = true;
                     }
-                    if ui.button("Добавить титр").clicked() {
+                    if ui.button(tr("Добавить презентацию…", "Präsentation hinzufügen…")).clicked() {
+                        self.w.add.tab = dialogs::AddTab::Presentation;
+                        self.w.add.open = true;
+                    }
+                    if ui.button(tr("Добавить титр", "Titel hinzufügen")).clicked() {
                         s.add_input(InputKind::Title(Default::default()), None);
                     }
-                    if ui.button("Добавить часы").clicked() {
+                    if ui.button(tr("Добавить часы", "Uhr hinzufügen")).clicked() {
                         s.add_input(InputKind::Title(dialogs::clock_spec()), None);
                     }
-                    if ui.button("Добавить цвет").clicked() {
+                    if ui.button(tr("Добавить цвет", "Farbe hinzufügen")).clicked() {
                         s.add_input(InputKind::Colour { color: [20, 20, 80, 255] }, None);
                     }
-                    if ui.button("Тестовый сигнал").clicked() {
+                    if ui.button(tr("Тестовый сигнал", "Testsignal")).clicked() {
                         s.add_input(InputKind::TestPattern { pattern: "smpte".into(), tone: false }, None);
                     }
                 });
-                ui.menu_button("Вывод", |ui| {
-                    if ui.button(if s.outputs.record.is_some() { "Остановить запись" } else { "Начать запись" }).clicked() {
+                ui.menu_button(tr("Вывод", "Ausgabe"), |ui| {
+                    if ui.button(if s.outputs.record.is_some() { tr("Остановить запись", "Aufnahme stoppen") } else { tr("Начать запись", "Aufnahme starten") }).clicked() {
                         s.toggle_record();
                     }
-                    if ui.button(if s.outputs.streaming() { "Остановить трансляцию" } else { "Начать трансляцию" }).clicked() {
+                    if ui.button(if s.outputs.streaming() { tr("Остановить трансляцию", "Streaming stoppen") } else { tr("Начать трансляцию", "Streaming starten") }).clicked() {
                         s.toggle_streaming();
                     }
-                    if ui.button("Внешний выход (окно)").clicked() {
+                    if ui.button(tr("Внешний выход (окно)", "Externer Ausgang (Fenster)")).clicked() {
                         self.external = !self.external;
                     }
                     if ui.button("MultiCorder…").clicked() {
                         self.w.multicorder = true;
                     }
-                    if ui.button("Снимок кадра   P").clicked() {
+                    if ui.button(tr("Снимок кадра   P", "Standbild speichern   P")).clicked() {
                         s.snapshot_request = true;
                     }
                 });
-                ui.menu_button("Настройки", |ui| {
-                    if ui.button("Параметры…").clicked() {
+                ui.menu_button(tr("Настройки", "Einstellungen"), |ui| {
+                    if ui.button(tr("Параметры…", "Optionen…")).clicked() {
                         self.w.settings = true;
                     }
-                    if ui.button("Трансляция…").clicked() {
+                    if ui.button(tr("Трансляция…", "Streaming…")).clicked() {
                         self.w.stream = true;
                     }
-                    if ui.button("Запись…").clicked() {
+                    if ui.button(tr("Запись…", "Aufnahme…")).clicked() {
                         self.w.record = true;
                     }
-                    if ui.button("Оверлеи…").clicked() {
+                    if ui.button(tr("Оверлеи…", "Overlays…")).clicked() {
                         self.w.overlays = true;
                     }
                 });
-                ui.menu_button("Справка", |ui| {
-                    if ui.button("Горячие клавиши").clicked() {
+                ui.menu_button(tr("Справка", "Hilfe"), |ui| {
+                    if ui.button(tr("Горячие клавиши", "Tastenkürzel")).clicked() {
                         self.w.shortcuts = true;
                     }
-                    if ui.button("Журнал событий").clicked() {
+                    if ui.button(tr("Журнал событий", "Ereignisprotokoll")).clicked() {
                         self.w.log = true;
                     }
-                    if ui.button("Веб-контроллер в браузере").clicked() {
+                    if ui.button(tr("Веб-контроллер в браузере", "Web-Controller im Browser")).clicked() {
                         let url = s.api_url.clone().unwrap_or_else(|| format!("http://localhost:{}/", s.settings.api_port));
                         ui.ctx().open_url(egui::OpenUrl::new_tab(url));
                     }
-                    if ui.button("О программе").clicked() {
+                    if ui.button(tr("О программе", "Über FerroMix")).clicked() {
                         self.w.about = true;
+                    }
+                });
+                ui.menu_button("🌐 Sprache / Язык", |ui| {
+                    for l in Lang::ALL {
+                        if ui.radio(s.settings.language == l, l.native_name()).clicked() {
+                            set_language(ui.ctx(), s, l);
+                            ui.close();
+                        }
                     }
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -421,10 +473,10 @@ impl App {
                         .as_ref()
                         .and_then(|p| p.file_name())
                         .map(|f| f.to_string_lossy().to_string())
-                        .unwrap_or_else(|| "Новый проект".into());
+                        .unwrap_or_else(|| tr("Новый проект", "Neues Projekt").into());
                     ui.label(RichText::new(format!("{}×{} {} fps  •  {name}", s.settings.width, s.settings.height, s.settings.fps)).color(Color32::GRAY));
                     if !self.missing.is_empty() {
-                        ui.label(RichText::new(format!("⚠ нет плагинов: {}", self.missing.join(", "))).color(C_PREV))
+                        ui.label(RichText::new(trf!("⚠ нет плагинов: {}", "⚠ Plugins fehlen: {}", self.missing.join(", "))).color(C_PREV))
                             .on_hover_text("Linux: sudo pacman -S gst-plugins-good gst-plugins-bad gst-plugins-ugly gst-libav");
                     }
                 });
@@ -435,7 +487,7 @@ impl App {
     fn bottom_bar(&mut self, ui: &mut egui::Ui, s: &mut Studio, _actions: &mut Vec<Action>) {
         egui::Panel::bottom("bar").exact_size(44.0).show(ui, |ui| {
             ui.horizontal_centered(|ui| {
-                let add = egui::Button::new(RichText::new("＋ Добавить вход").size(14.0).strong()).fill(C_ACCENT).min_size(vec2(150.0, 32.0));
+                let add = egui::Button::new(RichText::new(tr("＋ Добавить вход", "＋ Eingang hinzufügen")).size(14.0).strong()).fill(C_ACCENT).min_size(vec2(150.0, 32.0));
                 if ui.add(add).clicked() {
                     self.w.add.open = true;
                 }
@@ -443,37 +495,37 @@ impl App {
                 let bs = vec2(0.0, 30.0);
                 let rec = s.outputs.record.clone();
                 let label = match &rec {
-                    Some(o) => format!("⏺ Запись {}", fmt_time(o.elapsed().as_secs_f64())),
-                    None => "⏺ Запись".into(),
+                    Some(o) => trf!("⏺ Запись {}", "⏺ Aufnahme {}", fmt_time(o.elapsed().as_secs_f64())),
+                    None => tr("⏺ Запись", "⏺ Aufnahme").into(),
                 };
                 if toggle(ui, label, rec.is_some(), C_REC, bs).clicked() {
                     s.toggle_record();
                 }
-                if ui.small_button("⚙").on_hover_text("Настройки записи").clicked() {
+                if ui.small_button("⚙").on_hover_text(tr("Настройки записи", "Aufnahmeeinstellungen")).clicked() {
                     self.w.record = true;
                 }
                 let streaming = s.outputs.streaming();
                 let err = s.outputs.streams.iter().flatten().any(|o| o.error.lock().is_some());
-                let sl = if err { "📡 Трансляция ⚠" } else { "📡 Трансляция" };
+                let sl = if err { tr("📡 Трансляция ⚠", "📡 Streaming ⚠") } else { tr("📡 Трансляция", "📡 Streaming") };
                 if toggle(ui, sl, streaming, C_REC, bs).clicked() {
                     s.toggle_streaming();
                 }
-                if ui.small_button("⚙").on_hover_text("Настройки трансляции").clicked() {
+                if ui.small_button("⚙").on_hover_text(tr("Настройки трансляции", "Streaming-Einstellungen")).clicked() {
                     self.w.stream = true;
                 }
                 if toggle(ui, "MultiCorder", !s.outputs.multicorder.is_empty(), C_REC, bs).clicked() {
                     self.w.multicorder = true;
                 }
-                if toggle(ui, "🖵 Внешний", self.external, C_LIVE, bs).clicked() {
+                if toggle(ui, tr("🖵 Внешний", "🖵 Extern"), self.external, C_LIVE, bs).clicked() {
                     self.external = !self.external;
                 }
-                if cfg!(target_os = "linux") && toggle(ui, "🎥 Вирт. камера", s.outputs.vcam.is_some(), C_LIVE, bs).clicked() {
+                if cfg!(target_os = "linux") && toggle(ui, tr("🎥 Вирт. камера", "🎥 Virt. Kamera"), s.outputs.vcam.is_some(), C_LIVE, bs).clicked() {
                     s.toggle_vcam();
                 }
-                if toggle(ui, "☰ Плейлист", s.playlist_active, C_LIVE, bs).clicked() {
+                if toggle(ui, tr("☰ Плейлист", "☰ Playlist"), s.playlist_active, C_LIVE, bs).clicked() {
                     self.w.playlist = true;
                 }
-                if ui.add(egui::Button::new("📷 Снимок").min_size(bs)).clicked() {
+                if ui.add(egui::Button::new(tr("📷 Снимок", "📷 Standbild")).min_size(bs)).clicked() {
                     s.snapshot_request = true;
                 }
                 ui.separator();
@@ -481,8 +533,8 @@ impl App {
                     let on = s.overlays[ch].state != OvState::Off;
                     let r = toggle(ui, format!("OV{}", ch + 1), on, C_LIVE, vec2(40.0, 30.0));
                     let tip = match s.overlays[ch].input.filter(|_| on) {
-                        Some(id) => format!("Оверлей {}: {} (щелчок — убрать)", ch + 1, s.name_of(Some(id))),
-                        None => format!("Оверлей {} пуст", ch + 1),
+                        Some(id) => trf!("Оверлей {}: {} (щелчок — убрать)", "Overlay {}: {} (Klick — ausblenden)", ch + 1, s.name_of(Some(id))),
+                        None => trf!("Оверлей {} пуст", "Overlay {} ist leer", ch + 1),
                     };
                     if r.on_hover_text(tip).clicked() {
                         s.overlay_out(ch);
@@ -490,14 +542,14 @@ impl App {
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let (fps, ms, late) = self.stats;
-                    let mut t = format!("FPS {fps:.1}  •  рендер {ms:.1} мс  •  CPU {:.0}%", self.cpu);
+                    let mut t = trf!("FPS {fps:.1}  •  рендер {ms:.1} мс  •  CPU {:.0}%", "FPS {fps:.1}  •  Rendern {ms:.1} ms  •  CPU {:.0}%", self.cpu);
                     if late > 0 {
-                        t.push_str(&format!("  •  пропуски {late}"));
+                        t.push_str(&trf!("  •  пропуски {late}", "  •  Aussetzer {late}"));
                     }
                     ui.label(RichText::new(t).color(Color32::from_gray(170)).size(12.0));
                     if let Some(last) = s.log.last() {
                         let r = ui.add(egui::Label::new(RichText::new(format!("{}  {}", last.0, last.1)).size(12.0).color(Color32::from_gray(140))).truncate().sense(Sense::click()));
-                        if r.on_hover_text("Открыть журнал").clicked() {
+                        if r.on_hover_text(tr("Открыть журнал", "Protokoll öffnen")).clicked() {
                             self.w.log = true;
                         }
                     }
@@ -534,25 +586,38 @@ impl App {
                     s.quick_play(id);
                 }
                 let th = vec2(CARD_W, CARD_W * 9.0 / 16.0);
-                let (tr, resp) = ui.allocate_exact_size(th, Sense::click());
-                let p = ui.painter_at(tr);
-                p.rect_filled(tr, 0.0, Color32::BLACK);
+                let (thr, resp) = ui.allocate_exact_size(th, Sense::click());
+                let p = ui.painter_at(thr);
+                p.rect_filled(thr, 0.0, Color32::BLACK);
                 if let Some(t) = self.thumbs.get(&id) {
-                    p.image(t.id(), tr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                    p.image(t.id(), thr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
                 }
                 if let Some(e) = rt.error.lock().clone() {
-                    p.rect_filled(tr, 0.0, Color32::from_rgba_unmultiplied(120, 0, 0, 150));
-                    p.text(tr.center(), Align2::CENTER_CENTER, "Ошибка — см. свойства", FontId::proportional(11.0), Color32::WHITE);
+                    p.rect_filled(thr, 0.0, Color32::from_rgba_unmultiplied(120, 0, 0, 150));
+                    p.text(thr.center(), Align2::CENTER_CENTER, tr("Ошибка — см. свойства", "Fehler — siehe Eigenschaften"), FontId::proportional(11.0), Color32::WHITE);
                     let _ = e;
                 }
                 if kind.is_video_file()
                     && let Some((pos, dur)) = rt.position()
                         && dur > 0.0 {
                             let f = (pos / dur).clamp(0.0, 1.0) as f32;
-                            let bar = Rect::from_min_max(pos2(tr.left(), tr.bottom() - 4.0), pos2(tr.left() + tr.width() * f, tr.bottom()));
+                            let bar = Rect::from_min_max(pos2(thr.left(), thr.bottom() - 4.0), pos2(thr.left() + thr.width() * f, thr.bottom()));
                             p.rect_filled(bar, 0.0, C_ACCENT);
-                            p.text(tr.right_bottom() - vec2(4.0, 6.0), Align2::RIGHT_BOTTOM, format!("-{}", fmt_time(dur - pos)), FontId::proportional(11.0), Color32::WHITE);
+                            p.text(thr.right_bottom() - vec2(4.0, 6.0), Align2::RIGHT_BOTTOM, format!("-{}", fmt_time(dur - pos)), FontId::proportional(11.0), Color32::WHITE);
                         }
+                if matches!(kind, InputKind::Presentation(_)) {
+                    let (i, n) = {
+                        let c = rt.slides.lock();
+                        (c.index, c.count)
+                    };
+                    if n > 0 {
+                        let txt = format!("{}/{}", i + 1, n);
+                        let galley = p.layout_no_wrap(txt, FontId::proportional(11.0), Color32::WHITE);
+                        let bg = Rect::from_min_size(thr.right_bottom() - galley.size() - vec2(8.0, 6.0), galley.size() + vec2(6.0, 4.0));
+                        p.rect_filled(bg, 2.0, Color32::from_black_alpha(170));
+                        p.galley(bg.min + vec2(3.0, 2.0), galley, Color32::WHITE);
+                    }
+                }
                 if resp.clicked() {
                     s.set_preview(id);
                 }
@@ -560,47 +625,48 @@ impl App {
                     s.quick_play(id);
                 }
                 resp.context_menu(|ui| {
-                    if ui.button("Свойства…").clicked() {
-                        self.w.open_props(id, PropTab::General);
+                    if ui.button(tr("Свойства…", "Eigenschaften…")).clicked() {
+                        let tab = if matches!(kind, InputKind::Presentation(_)) { PropTab::Slides } else { PropTab::General };
+                        self.w.open_props(id, tab);
                         ui.close();
                     }
-                    if ui.button("Переименовать…").clicked() {
+                    if ui.button(tr("Переименовать…", "Umbenennen…")).clicked() {
                         self.w.rename = Some((id, name.clone()));
                         ui.close();
                     }
-                    if ui.button("В предпросмотр").clicked() {
+                    if ui.button(tr("В предпросмотр", "In die Vorschau")).clicked() {
                         s.set_preview(id);
                         ui.close();
                     }
-                    if ui.button("Cut в выход").clicked() {
+                    if ui.button(tr("Cut в выход", "Cut ins Programm")).clicked() {
                         s.cut_to(id);
                         ui.close();
                     }
-                    if ui.button("Дублировать").clicked() {
+                    if ui.button(tr("Дублировать", "Duplizieren")).clicked() {
                         s.duplicate(id);
                         ui.close();
                     }
-                    if ui.button("Перезапустить источник").clicked() {
+                    if ui.button(tr("Перезапустить источник", "Quelle neu starten")).clicked() {
                         s.reload_input(id);
                         ui.close();
                     }
                     ui.separator();
-                    if ui.button("◀ Сдвинуть влево").clicked() {
+                    if ui.button(tr("◀ Сдвинуть влево", "◀ Nach links")).clicked() {
                         s.move_input(id, -1);
                         ui.close();
                     }
-                    if ui.button("Сдвинуть вправо ▶").clicked() {
+                    if ui.button(tr("Сдвинуть вправо ▶", "Nach rechts ▶")).clicked() {
                         s.move_input(id, 1);
                         ui.close();
                     }
                     ui.separator();
-                    if ui.button("Удалить").clicked() {
+                    if ui.button(tr("Удалить", "Löschen")).clicked() {
                         self.w.remove = Some(id);
                         ui.close();
                     }
                 });
                 ui.horizontal(|ui| {
-                    if small(ui, "✕", 22.0).on_hover_text("Удалить вход").clicked() {
+                    if small(ui, "✕", 22.0).on_hover_text(tr("Удалить вход", "Eingang löschen")).clicked() {
                         self.w.remove = Some(id);
                     }
                     if small(ui, "Quick Play", 66.0).clicked() {
@@ -619,21 +685,22 @@ impl App {
                 ui.horizontal(|ui| {
                     for ch in 0..4 {
                         let on = s.overlays[ch].shows(id);
-                        if toggle(ui, format!("{}", ch + 1), on, C_LIVE, vec2(22.0, 19.0)).on_hover_text(format!("Оверлей {}", ch + 1)).clicked() {
+                        if toggle(ui, format!("{}", ch + 1), on, C_LIVE, vec2(22.0, 19.0)).on_hover_text(trf!("Оверлей {}", "Overlay {}", ch + 1)).clicked() {
                             s.overlay_toggle(ch, id);
                         }
                     }
                     let has_audio = rt.has_audio.load(Ordering::SeqCst) || matches!(kind, InputKind::AudioDevice { .. });
                     if has_audio {
                         let r = toggle(ui, if audio_on { "🔊" } else { "🔇" }, audio_on, C_LIVE, vec2(26.0, 19.0));
-                        if r.on_hover_text("Звук вкл./выкл.").clicked()
+                        if r.on_hover_text(tr("Звук вкл./выкл.", "Ton an/aus")).clicked()
                             && let Some(i) = s.find_mut(id) {
                                 i.cfg.audio_on = !audio_on;
                             }
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if small(ui, "⚙", 22.0).on_hover_text("Свойства входа").clicked() {
-                            self.w.open_props(id, PropTab::General);
+                        if small(ui, "⚙", 22.0).on_hover_text(tr("Свойства входа", "Eingangseigenschaften")).clicked() {
+                            let tab = if matches!(kind, InputKind::Presentation(_)) { PropTab::Slides } else { PropTab::General };
+                            self.w.open_props(id, tab);
                         }
                     });
                 });
@@ -652,7 +719,7 @@ impl App {
                         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
                         let ids: Vec<u32> = s.inputs.iter().map(|i| i.cfg.id).collect();
                         if ids.is_empty() {
-                            ui.label(RichText::new("Входов пока нет. Нажмите «＋ Добавить вход» внизу слева.").color(Color32::GRAY).size(15.0));
+                            ui.label(RichText::new(tr("Входов пока нет. Нажмите «＋ Добавить вход» внизу слева.", "Noch keine Eingänge. Klicken Sie unten links auf „＋ Eingang hinzufügen“.")).color(Color32::GRAY).size(15.0));
                         }
                         for (n, id) in ids.iter().enumerate() {
                             self.input_card(ui, s, *id, n + 1);
@@ -665,7 +732,7 @@ impl App {
     fn audio_panel(&mut self, ui: &mut egui::Ui, s: &mut Studio) {
         egui::Panel::right("audio").resizable(true).default_size(300.0).min_size(170.0).show(ui, |ui| {
             ui.add_space(4.0);
-            ui.label(RichText::new("АУДИОМИКШЕР").strong().size(13.0).color(Color32::from_gray(200)));
+            ui.label(RichText::new(tr("АУДИОМИКШЕР", "AUDIOMISCHER")).strong().size(13.0).color(Color32::from_gray(200)));
             ui.separator();
             let h = (ui.available_height() - 130.0).clamp(80.0, 320.0);
             egui::ScrollArea::horizontal().auto_shrink([false, false]).show(ui, |ui| {
@@ -678,11 +745,11 @@ impl App {
                             ui.spacing_mut().slider_width = h;
                             ui.add(egui::Slider::new(&mut s.master.volume, 0.0..=1.0).vertical().show_value(false));
                         });
-                        ui.label(RichText::new(format!("{:.1} дБ", db(s.master.volume * s.master.volume))).size(11.0));
-                        if toggle(ui, "M", s.master.muted, C_REC, vec2(30.0, 20.0)).on_hover_text("Заглушить мастер").clicked() {
+                        ui.label(RichText::new(trf!("{:.1} дБ", "{:.1} dB", db(s.master.volume * s.master.volume))).size(11.0));
+                        if toggle(ui, "M", s.master.muted, C_REC, vec2(30.0, 20.0)).on_hover_text(tr("Заглушить мастер", "Master stummschalten")).clicked() {
                             s.master.muted = !s.master.muted;
                         }
-                        if toggle(ui, "🎧", s.master.phones, C_LIVE, vec2(30.0, 20.0)).on_hover_text("Мониторинг в наушники").clicked() {
+                        if toggle(ui, "🎧", s.master.phones, C_LIVE, vec2(30.0, 20.0)).on_hover_text(tr("Мониторинг в наушники", "Kopfhörer-Monitoring")).clicked() {
                             s.master.phones = !s.master.phones;
                         }
                         ui.add(egui::Slider::new(&mut s.master.phones_volume, 0.0..=1.0).show_value(false).text("🎧"));
@@ -713,20 +780,20 @@ impl App {
                                 ui.spacing_mut().slider_width = h;
                                 ui.add(egui::Slider::new(&mut i.cfg.volume, 0.0..=1.0).vertical().show_value(false));
                             });
-                            ui.label(RichText::new(format!("{:.1} дБ", db(i.cfg.gain()))).size(11.0));
+                            ui.label(RichText::new(trf!("{:.1} дБ", "{:.1} dB", db(i.cfg.gain()))).size(11.0));
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 2.0;
-                                if toggle(ui, "M", !i.cfg.audio_on, C_REC, vec2(19.0, 19.0)).on_hover_text("Заглушить").clicked() {
+                                if toggle(ui, "M", !i.cfg.audio_on, C_REC, vec2(19.0, 19.0)).on_hover_text(tr("Заглушить", "Stumm")).clicked() {
                                     i.cfg.audio_on = !i.cfg.audio_on;
                                 }
-                                if toggle(ui, "A", i.cfg.audio_auto, C_ACCENT, vec2(19.0, 19.0)).on_hover_text("Звук следует за видео").clicked() {
+                                if toggle(ui, "A", i.cfg.audio_auto, C_ACCENT, vec2(19.0, 19.0)).on_hover_text(tr("Звук следует за видео", "Ton folgt dem Bild")).clicked() {
                                     i.cfg.audio_auto = !i.cfg.audio_auto;
                                 }
-                                if toggle(ui, "S", i.cfg.solo, C_PREV, vec2(19.0, 19.0)).on_hover_text("Соло в наушники").clicked() {
+                                if toggle(ui, "S", i.cfg.solo, C_PREV, vec2(19.0, 19.0)).on_hover_text(tr("Соло в наушники", "Solo auf Kopfhörer")).clicked() {
                                     i.cfg.solo = !i.cfg.solo;
                                 }
                             });
-                            ui.add(egui::Slider::new(&mut i.cfg.balance, -1.0..=1.0).show_value(false)).on_hover_text("Баланс L/R");
+                            ui.add(egui::Slider::new(&mut i.cfg.balance, -1.0..=1.0).show_value(false)).on_hover_text(tr("Баланс L/R", "Balance L/R"));
                         });
                     }
                 });
@@ -736,7 +803,7 @@ impl App {
 
     fn player_controls(&mut self, ui: &mut egui::Ui, s: &mut Studio, id: Option<u32>) {
         let Some(id) = id else {
-            ui.label(RichText::new("Нет входа").color(Color32::GRAY));
+            ui.label(RichText::new(tr("Нет входа", "Kein Eingang")).color(Color32::GRAY));
             return;
         };
         let Some(inp) = s.find(id) else { return };
@@ -744,28 +811,32 @@ impl App {
         let kind = inp.cfg.kind.clone();
         let looping = inp.cfg.looping;
         let name = inp.cfg.name.clone();
+        if matches!(kind, InputKind::Presentation(_)) {
+            dialogs::slide_nav(ui, &rt);
+            return;
+        }
         ui.horizontal(|ui| {
             if !kind.is_video_file() {
                 ui.label(RichText::new(format!("{} • {}", name, kind.label())).color(Color32::from_gray(180)));
                 if let InputKind::Title(spec) = &kind
                     && (spec.text.contains("{countdown}") || spec.text.contains("{elapsed}")) {
-                        if ui.small_button("▶ Старт").clicked() {
+                        if ui.small_button(tr("▶ Старт", "▶ Start")).clicked() {
                             rt.countdown.lock().start();
                         }
-                        if ui.small_button("⏸ Стоп").clicked() {
+                        if ui.small_button(tr("⏸ Стоп", "⏸ Stopp")).clicked() {
                             rt.countdown.lock().stop();
                         }
-                        if ui.small_button("↺ Сброс").clicked() {
+                        if ui.small_button(tr("↺ Сброс", "↺ Zurücksetzen")).clicked() {
                             rt.countdown.lock().reset();
                         }
                     }
                 return;
             }
-            if ui.button("⏮").on_hover_text("В начало").clicked() {
+            if ui.button("⏮").on_hover_text(tr("В начало", "Zum Anfang")).clicked() {
                 rt.restart();
             }
             let playing = rt.playing.load(Ordering::SeqCst);
-            if ui.button(if playing { "⏸" } else { "▶" }).on_hover_text("Воспроизведение / пауза").clicked() {
+            if ui.button(if playing { "⏸" } else { "▶" }).on_hover_text(tr("Воспроизведение / пауза", "Wiedergabe / Pause")).clicked() {
                 if playing { rt.pause() } else { rt.play() }
             }
             if let Some((pos, dur)) = rt.position() {
@@ -804,11 +875,11 @@ impl App {
         ui.vertical_centered_justified(|ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             let big = |t: &str| egui::Button::new(RichText::new(t).strong().size(14.0)).min_size(vec2(0.0, 32.0));
-            if ui.add(big("Quick Play")).on_hover_text("Переход предпросмотра в выход (переход 1)").clicked()
+            if ui.add(big("Quick Play")).on_hover_text(tr("Переход предпросмотра в выход (переход 1)", "Vorschau ins Programm (Übergang 1)")).clicked()
                 && let Some(p) = s.preview {
                     s.quick_play(p);
                 }
-            if ui.add(big("Cut")).on_hover_text("Мгновенная смена (Пробел)").clicked() {
+            if ui.add(big("Cut")).on_hover_text(tr("Мгновенная смена (Пробел)", "Harter Schnitt (Leertaste)")).clicked() {
                 s.cut();
             }
             ui.add_space(4.0);
@@ -819,7 +890,7 @@ impl App {
                 if running {
                     b = b.fill(C_LIVE);
                 }
-                if ui.add(b).on_hover_text(format!("Переход {} • {} мс", i + 1, slot.duration_ms)).clicked() {
+                if ui.add(b).on_hover_text(trf!("Переход {} • {} мс", "Übergang {} • {} ms", i + 1, slot.duration_ms)).clicked() {
                     s.transition_slot(i);
                 }
                 ui.horizontal(|ui| {
@@ -831,7 +902,7 @@ impl App {
                                 ui.selectable_value(&mut s.transitions[i].effect, e, e.name());
                             }
                         });
-                    ui.add(egui::DragValue::new(&mut s.transitions[i].duration_ms).range(0..=10000).speed(10.0).suffix("мс"));
+                    ui.add(egui::DragValue::new(&mut s.transitions[i].duration_ms).range(0..=10000).speed(10.0).suffix(tr("мс", "ms")));
                 });
                 ui.add_space(2.0);
             }
@@ -847,7 +918,7 @@ impl App {
             });
             ui.add_space(4.0);
             let ftb = s.ftb_on;
-            if toggle(ui, "FTB", ftb, C_REC, vec2(0.0, 30.0)).on_hover_text("Затемнение в чёрный (B)").clicked() {
+            if toggle(ui, "FTB", ftb, C_REC, vec2(0.0, 30.0)).on_hover_text(tr("Затемнение в чёрный (B)", "Abblende auf Schwarz (B)")).clicked() {
                 s.toggle_ftb();
             }
         });
@@ -867,7 +938,7 @@ impl App {
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(col);
-                    let cap = format!("ПРЕДПРОСМОТР  {}", s.name_of(s.preview));
+                    let cap = trf!("ПРЕДПРОСМОТР  {}", "VORSCHAU  {}", s.name_of(s.preview));
                     let r = screen(ui, self.tex_preview.as_ref(), ds, C_PREV, &cap);
                     if r.double_clicked() {
                         s.transition_slot(0);
@@ -882,7 +953,7 @@ impl App {
                 });
                 ui.vertical(|ui| {
                     ui.set_width(col);
-                    let mut cap = format!("ВЫХОД  {}", s.name_of(s.program));
+                    let mut cap = trf!("ВЫХОД  {}", "PROGRAMM  {}", s.name_of(s.program));
                     if s.ftb_on {
                         cap.push_str("  •  FTB");
                     }
@@ -907,7 +978,7 @@ impl App {
         let mut fs = self.external_fs;
         ctx.show_viewport_immediate(
             egui::ViewportId::from_hash_of("ferromix-external"),
-            egui::ViewportBuilder::default().with_title("FerroMix — внешний выход").with_inner_size([960.0, 540.0]),
+            egui::ViewportBuilder::default().with_title(tr("FerroMix — внешний выход", "FerroMix — externer Ausgang")).with_inner_size([960.0, 540.0]),
             |ui, _class| {
                 egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::BLACK)).show(ui, |ui| {
                     let rect = ui.max_rect();
@@ -926,7 +997,7 @@ impl App {
                         fs = false;
                         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
                     }
-                    resp.on_hover_text("Двойной щелчок или F11 — полный экран");
+                    resp.on_hover_text(tr("Двойной щелчок или F11 — полный экран", "Doppelklick oder F11 — Vollbild"));
                 });
                 if ui.input(|i| i.viewport().close_requested()) {
                     close = true;
@@ -950,7 +1021,7 @@ impl App {
                 preset::save_settings(&s.settings);
             }
             Action::OpenProject => {
-                let Some(path) = rfd::FileDialog::new().add_filter("Проект FerroMix", &["fmx", "json"]).pick_file() else { return };
+                let Some(path) = rfd::FileDialog::new().add_filter(tr("Проект FerroMix", "FerroMix-Projekt"), &["fmx", "json"]).pick_file() else { return };
                 match preset::load_preset(&path) {
                     Ok(p) => {
                         let mut s = self.studio.lock();
@@ -958,9 +1029,9 @@ impl App {
                         s.preset_path = Some(path.clone());
                         s.settings.last_preset = Some(path.to_string_lossy().into());
                         preset::save_settings(&s.settings);
-                        s.log(format!("Открыт проект {}", path.display()));
+                        s.log(trf!("Открыт проект {}", "Projekt geöffnet: {}", path.display()));
                     }
-                    Err(e) => self.studio.lock().log(format!("Открытие проекта: {e:#}")),
+                    Err(e) => self.studio.lock().log(trf!("Открытие проекта: {e:#}", "Projekt öffnen: {e:#}")),
                 }
             }
             Action::SaveProject => {
@@ -972,7 +1043,7 @@ impl App {
             }
             Action::SaveProjectAs => {
                 let Some(mut path) = rfd::FileDialog::new()
-                    .add_filter("Проект FerroMix", &["fmx"])
+                    .add_filter(tr("Проект FerroMix", "FerroMix-Projekt"), &["fmx"])
                     .set_file_name("project.fmx")
                     .save_file()
                 else {
@@ -986,10 +1057,10 @@ impl App {
             Action::BrowseAdd => {
                 let mut d = rfd::FileDialog::new();
                 d = match self.w.add.tab {
-                    dialogs::AddTab::Image => d.add_filter("Изображения", &["png", "jpg", "jpeg", "bmp", "gif", "webp"]),
-                    _ => d.add_filter("Медиафайлы", &["mp4", "mkv", "mov", "avi", "webm", "flv", "ts", "m4v", "wmv", "mpg", "mp3", "wav", "flac", "ogg", "m4a", "aac", "opus"]),
+                    dialogs::AddTab::Image => d.add_filter(tr("Изображения", "Bilder"), &["png", "jpg", "jpeg", "bmp", "gif", "webp"]),
+                    _ => d.add_filter(tr("Медиафайлы", "Mediendateien"), &["mp4", "mkv", "mov", "avi", "webm", "flv", "ts", "m4v", "wmv", "mpg", "mp3", "wav", "flac", "ogg", "m4a", "aac", "opus"]),
                 };
-                if let Some(p) = d.add_filter("Все файлы", &["*"]).pick_file() {
+                if let Some(p) = d.add_filter(tr("Все файлы", "Alle Dateien"), &["*"]).pick_file() {
                     self.w.add.path = p.to_string_lossy().into();
                 }
             }
@@ -1000,7 +1071,38 @@ impl App {
                     preset::save_settings(&s.settings);
                 }
             }
+            Action::PresentFiles(target) => {
+                let mut exts: Vec<&str> = crate::present::DOC_EXTS.to_vec();
+                exts.extend(crate::present::IMAGE_EXTS);
+                let Some(files) = rfd::FileDialog::new()
+                    .add_filter(tr("Презентации, документы и изображения", "Präsentationen, Dokumente und Bilder"), &exts)
+                    .add_filter(tr("Все файлы", "Alle Dateien"), &["*"])
+                    .pick_files()
+                else {
+                    return;
+                };
+                let items: Vec<String> = files.iter().map(|p| p.to_string_lossy().to_string()).collect();
+                self.add_present_items(target, items);
+            }
+            Action::PresentFolder(target) => {
+                if let Some(p) = rfd::FileDialog::new().pick_folder() {
+                    self.add_present_items(target, vec![p.to_string_lossy().to_string()]);
+                }
+            }
             Action::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+        }
+    }
+
+    fn add_present_items(&mut self, target: Option<u32>, items: Vec<String>) {
+        match target {
+            None => self.w.add.pres.items.extend(items),
+            Some(id) => {
+                let mut s = self.studio.lock();
+                if let Some(i) = s.find_mut(id)
+                    && let InputKind::Presentation(spec) = &mut i.cfg.kind {
+                        spec.items.extend(items);
+                    }
+            }
         }
     }
 
@@ -1011,9 +1113,9 @@ impl App {
                 s.preset_path = Some(path.to_path_buf());
                 s.settings.last_preset = Some(path.to_string_lossy().into());
                 preset::save_settings(&s.settings);
-                s.log(format!("Проект сохранён: {}", path.display()));
+                s.log(trf!("Проект сохранён: {}", "Projekt gespeichert: {}", path.display()));
             }
-            Err(e) => s.log(format!("Сохранение: {e:#}")),
+            Err(e) => s.log(trf!("Сохранение: {e:#}", "Speichern: {e:#}")),
         }
     }
 }

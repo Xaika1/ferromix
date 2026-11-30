@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use crate::input::InputRuntime;
 use crate::media::ACAPS;
 use crate::mixer::SharedViews;
@@ -195,7 +196,7 @@ fn run(studio: Shared, views: SharedViews) {
                 monitor = Monitor::new();
                 monitor_failed = monitor.is_none();
                 if monitor_failed {
-                    studio.lock().log("Наушники: не удалось открыть аудиовыход (нужен gst-plugins-good)");
+                    studio.lock().log(tr("Наушники: не удалось открыть аудиовыход (нужен gst-plugins-good)", "Kopfhörer: Audioausgang konnte nicht geöffnet werden (gst-plugins-good wird benötigt)"));
                 }
             }
             if let Some(m) = monitor.as_mut() {

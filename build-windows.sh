@@ -3,6 +3,7 @@ set -euo pipefail
 DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 GST_SRC="${1:?укажите путь к gstreamer-1.0-mingw-x86_64-*.exe или к папке, куда он уже установлен}"
 WORK="${2:-$DIR/target/wincross}"
+POPPLER_DIR="${POPPLER_DIR:-$DIR/../ferromix-wbuild/poppler/bin}"
 mkdir -p "$WORK"
 GST_SRC="$(readlink -f "$GST_SRC")"
 WORK="$(readlink -f "$WORK")"
@@ -20,6 +21,13 @@ else
     fi
 fi
 
+POPPLER_MOUNT=()
+if [ -f "$POPPLER_DIR/pdftoppm.exe" ]; then
+    POPPLER_MOUNT=(-v "$(readlink -f "$POPPLER_DIR")":/poppler:ro)
+else
+    echo "Внимание: Poppler для Windows не найден в $POPPLER_DIR — PDF-презентации в сборке работать не будут"
+fi
+
 IMAGE=ferromix-wincross:2
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$DIR/Cargo.toml" | head -1)"
 
@@ -32,7 +40,7 @@ EOF
 fi
 
 docker run --rm -u "$(id -u):$(id -g)" \
-    -v "$DIR":/src:ro -v "$GST_DIR":/gstsrc:ro -v "$WORK":/work \
+    -v "$DIR":/src:ro -v "$GST_DIR":/gstsrc:ro -v "$WORK":/work "${POPPLER_MOUNT[@]}" \
     -e HOME=/work -e VERSION="$VERSION" "$IMAGE" bash -euo pipefail -c '
 cd /work
 rm -rf /work/gstroot && cp -r /gstsrc /work/gstroot
@@ -52,6 +60,10 @@ cp "$ROOT"/lib/gstreamer-1.0/*.dll "$OUT/lib/gstreamer-1.0/"
 [ -d "$ROOT/lib/gio/modules" ] && mkdir -p "$OUT/lib/gio/modules" && cp "$ROOT"/lib/gio/modules/*.dll "$OUT/lib/gio/modules/" || true
 [ -d "$ROOT/libexec/gstreamer-1.0" ] && cp -r "$ROOT/libexec/gstreamer-1.0" "$OUT/libexec/" || true
 [ -d "$ROOT/etc/ssl" ] && mkdir -p "$OUT/etc" && cp -r "$ROOT/etc/ssl" "$OUT/etc/" || true
+if [ -d /poppler ]; then
+    mkdir -p "$OUT/poppler/bin" && cp /poppler/* "$OUT/poppler/bin/"
+    printf "Poppler (pdftoppm, pdfinfo) — GPL, https://poppler.freedesktop.org/\r\nWindows build: https://github.com/oschwartz10612/poppler-windows\r\n" > "$OUT/poppler/README.txt"
+fi
 printf "@echo off\r\nstart \"\" \"%%~dp0bin\\\\ferromix.exe\"\r\n" > "$OUT/FerroMix.cmd"
 cd /work/dist && rm -f FerroMix-windows-x64.zip && zip -qr9 FerroMix-windows-x64.zip FerroMix
 cp /work/proj/assets/installer.nsi /work/proj/assets/ferromix.ico /work/dist/

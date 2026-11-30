@@ -1,6 +1,9 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 #![allow(clippy::too_many_arguments, clippy::needless_range_loop)]
 
+#[macro_use]
+mod i18n;
+
 mod api;
 mod app;
 mod audio;
@@ -11,8 +14,10 @@ mod media;
 mod mixer;
 mod output;
 mod preset;
+mod present;
 mod studio;
 mod title;
+
 
 use eframe::egui;
 
@@ -50,12 +55,13 @@ fn use_bundled_gstreamer() {
 fn main() -> eframe::Result {
     #[cfg(windows)]
     use_bundled_gstreamer();
+    i18n::set(preset::load_settings().language);
     if let Err(e) = gstreamer::init() {
-        eprintln!("Не удалось инициализировать GStreamer: {e}");
+        eprintln!("{}", trf!("Не удалось инициализировать GStreamer: {e}", "GStreamer konnte nicht initialisiert werden: {e}"));
     }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("FerroMix — студия видеомикширования")
+            .with_title(app::window_title())
             .with_app_id("ferromix")
             .with_inner_size([1600.0, 920.0])
             .with_min_inner_size([1100.0, 650.0]),

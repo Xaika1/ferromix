@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use crate::compositor::Frame;
 use crate::media::ACAPS;
 use crate::studio::{Container, Settings};
@@ -41,7 +42,7 @@ fn pick_encoder(pref: &str) -> Result<String> {
     available_encoders()
         .into_iter()
         .next()
-        .ok_or_else(|| anyhow!("не найден H.264-кодировщик (установите gst-plugins-ugly / x264)"))
+        .ok_or_else(|| anyhow!("{}", trf!("не найден H.264-кодировщик (установите gst-plugins-ugly / x264)", "kein H.264-Encoder gefunden (gst-plugins-ugly / x264 installieren)")))
 }
 
 fn venc_desc(enc: &str, kbps: u32, gop: u32) -> String {
@@ -63,7 +64,7 @@ fn aac_desc(kbps: u32) -> Result<String> {
             return Ok(format!("{e} bitrate={bps}"));
         }
     }
-    Err(anyhow!("не найден AAC-кодировщик (установите gst-libav)"))
+    Err(anyhow!("{}", trf!("не найден AAC-кодировщик (установите gst-libav)", "kein AAC-Encoder gefunden (gst-libav installieren)")))
 }
 
 struct Bytes(Arc<Vec<u8>>);
@@ -136,9 +137,9 @@ impl Output {
             }
         };
         let pipeline = gst::parse::launch(&desc)
-            .with_context(|| "не удалось собрать выход (проверьте плагины GStreamer)")?
+            .with_context(|| tr("не удалось собрать выход (проверьте плагины GStreamer)", "Ausgang konnte nicht aufgebaut werden (GStreamer-Plugins prüfen)"))?
             .downcast::<gst::Pipeline>()
-            .map_err(|_| anyhow!("ожидался pipeline"))?;
+            .map_err(|_| anyhow!("{}", trf!("ожидался pipeline", "Pipeline erwartet")))?;
         match &kind {
             OutKind::Record { path, .. } => {
                 if let Some(parent) = path.parent() {
@@ -173,7 +174,7 @@ impl Output {
         } else {
             None
         };
-        pipeline.set_state(gst::State::Playing).context("выход не запустился")?;
+        pipeline.set_state(gst::State::Playing).context(tr("выход не запустился", "Ausgang konnte nicht gestartet werden"))?;
         let out = Arc::new(Output {
             label,
             source,

@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use crate::input::InputKind;
 use crate::studio::{Effect, OvState, Shared, Studio};
 use std::collections::HashMap;
@@ -42,12 +43,18 @@ fn esc(s: &str) -> String {
 }
 
 fn state_xml(s: &Studio) -> String {
-    let mut x = String::from("<ferromix><version>0.1</version>");
+    let mut x = format!("<ferromix><version>{}</version>", env!("CARGO_PKG_VERSION"));
     x.push_str("<inputs>");
     for (n, i) in s.inputs.iter().enumerate() {
         let state = if i.rt.playing.load(Ordering::SeqCst) { "Running" } else { "Paused" };
+        let slides = if matches!(i.cfg.kind, InputKind::Presentation(_)) {
+            let c = i.rt.slides.lock();
+            format!(" selectedIndex=\"{}\" slideCount=\"{}\"", c.index + 1, c.count)
+        } else {
+            String::new()
+        };
         x.push_str(&format!(
-            "<input key=\"{}\" number=\"{}\" type=\"{}\" title=\"{}\" error=\"{}\" state=\"{}\" muted=\"{}\" volume=\"{:.0}\" loop=\"{}\">{}</input>",
+            "<input key=\"{}\" number=\"{}\" type=\"{}\" title=\"{}\" error=\"{}\" state=\"{}\" muted=\"{}\" volume=\"{:.0}\" loop=\"{}\"{}>{}</input>",
             i.cfg.id,
             n + 1,
             i.cfg.kind.api_type(),
@@ -57,6 +64,7 @@ fn state_xml(s: &Studio) -> String {
             !i.cfg.audio_on,
             i.cfg.volume * 100.0,
             i.cfg.looping,
+            slides,
             esc(&i.cfg.name)
         ));
     }
@@ -103,10 +111,15 @@ fn state_json(s: &Studio) -> String {
                 "audio": i.cfg.audio_on,
                 "volume": (i.cfg.volume * 100.0).round(),
                 "overlays": (0..4).filter(|k| s.overlays[*k].shows(i.cfg.id)).map(|k| k + 1).collect::<Vec<_>>(),
+                "slides": matches!(i.cfg.kind, InputKind::Presentation(_)).then(|| {
+                    let c = i.rt.slides.lock();
+                    serde_json::json!({"index": if c.count == 0 { 0 } else { c.index + 1 }, "count": c.count, "label": c.label(), "scroll": c.scroll})
+                }),
             })
         })
         .collect();
     serde_json::json!({
+        "lang": crate::i18n::current().code(),
         "inputs": inputs,
         "recording": s.outputs.record.is_some(),
         "streaming": s.outputs.streaming(),
@@ -118,8 +131,8 @@ fn state_json(s: &Studio) -> String {
 
 fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), String> {
     let input = || -> Result<u32, String> {
-        let key = q.get("input").ok_or("Не указан параметр Input")?;
-        s.resolve(key).ok_or_else(|| format!("Вход «{key}» не найден"))
+        let key = q.get("input").ok_or(tr("Не указан параметр Input", "Parameter Input fehlt"))?;
+        s.resolve(key).ok_or_else(|| trf!("Вход «{key}» не найден", "Eingang „{key}“ nicht gefunden"))
     };
     let target = || -> Option<u32> { q.get("input").and_then(|k| s.resolve(k)) };
     let value = q.get("value").cloned().unwrap_or_default();
@@ -148,9 +161,9 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
             s.overlays_off();
             return Ok(());
         }
-        let ch = rest.chars().next().and_then(|c| c.to_digit(10)).ok_or("Неверный номер оверлея")? as usize;
+        let ch = rest.chars().next().and_then(|c| c.to_digit(10)).ok_or(tr("Неверный номер оверлея", "Ungültige Overlay-Nummer"))? as usize;
         if !(1..=4).contains(&ch) {
-            return Err("Номер оверлея 1..4".into());
+            return Err(tr("Номер оверлея 1..4", "Overlay-Nummer 1..4").into());
         }
         let ch = ch - 1;
         match &rest[1..] {
@@ -163,7 +176,7 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
                 s.overlay_in(ch, id);
             }
             "out" | "off" => s.overlay_out(ch),
-            _ => return Err(format!("Неизвестная функция {f}")),
+            _ => return Err(trf!("Неизвестная функция {f}", "Unbekannte Funktion {f}")),
         }
         return Ok(());
     }
@@ -208,12 +221,35 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
             }
         }
         "snapshot" => s.snapshot_request = true,
+        "nextitem" | "previousitem" | "selectindex" | "lastitem" | "scrollup" | "scrolldown" | "setscroll" => {
+            let id = match q.get("input") {
+                Some(_) => input()?,
+                None => s.slide_target().ok_or(tr("Нет входа-презентации в эфире или предпросмотре", "Keine Präsentation in Programm oder Vorschau"))?,
+            };
+            let i = s.find(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden"))?;
+            if !matches!(i.cfg.kind, InputKind::Presentation(_)) {
+                return Err(tr("Вход не является презентацией", "Eingang ist keine Präsentation").into());
+            }
+            let mut c = i.rt.slides.lock();
+            match fl.as_str() {
+                "nextitem" => c.next(),
+                "previousitem" => c.prev(),
+                "lastitem" => c.last(),
+                "selectindex" => c.goto((num(1.0).max(1.0) as usize) - 1),
+                "scrollup" => c.scroll_by(-1.0),
+                "scrolldown" => c.scroll_by(1.0),
+                _ => {
+                    c.scroll = (num(0.0) / 100.0).clamp(0.0, 1.0);
+                    c.since = std::time::Instant::now();
+                }
+            }
+        }
         "startplaylist" => s.playlist_start(),
         "stopplaylist" => s.playlist_stop(),
         "nextplaylistentry" => s.playlist_next(),
         "play" | "pause" | "playpause" | "restart" | "loopon" | "loopoff" | "setposition" => {
             let id = input()?;
-            let i = s.find_mut(id).ok_or("Вход не найден")?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden"))?;
             let rt = i.rt.clone();
             match fl.as_str() {
                 "play" => rt.play(),
@@ -236,7 +272,7 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         }
         "setvolume" | "audioon" | "audiooff" | "audio" | "setbalance" | "audioautoon" | "audioautooff" | "solo" => {
             let id = input()?;
-            let i = s.find_mut(id).ok_or("Вход не найден")?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden"))?;
             match fl.as_str() {
                 "setvolume" => i.cfg.volume = (num(100.0) / 100.0).clamp(0.0, 1.0),
                 "audioon" => i.cfg.audio_on = true,
@@ -254,8 +290,8 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         "setheadphonesvolume" => s.master.phones_volume = (num(80.0) / 100.0).clamp(0.0, 1.0),
         "settext" | "startcountdown" | "stopcountdown" | "resetcountdown" | "setcountdown" => {
             let id = input()?;
-            let i = s.find_mut(id).ok_or("Вход не найден")?;
-            let InputKind::Title(spec) = &mut i.cfg.kind else { return Err("Вход не является титром".into()) };
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden"))?;
+            let InputKind::Title(spec) = &mut i.cfg.kind else { return Err(tr("Вход не является титром", "Eingang ist kein Titel").into()) };
             match fl.as_str() {
                 "settext" => spec.text = value.clone(),
                 "setcountdown" => spec.countdown_secs = num(300.0).max(0.0) as u32,
@@ -266,7 +302,7 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         }
         "setzoom" | "setpanx" | "setpany" | "setalpha" => {
             let id = input()?;
-            let i = s.find_mut(id).ok_or("Вход не найден")?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden"))?;
             match fl.as_str() {
                 "setzoom" => i.cfg.pos.zoom = num(1.0).clamp(0.01, 5.0),
                 "setpanx" => i.cfg.pos.pan_x = num(0.0).clamp(-2.0, 2.0),
@@ -294,7 +330,14 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
                 "capture" | "camera" => InputKind::Camera { device: arg, caps: String::new() },
                 "desktop" | "screen" => InputKind::Screen { monitor: arg.parse().unwrap_or(0) },
                 "virtual" | "multiview" => InputKind::MultiView,
-                other => return Err(format!("Неизвестный тип входа {other}")),
+                "presentation" | "powerpoint" | "pdf" | "web" | "browser" | "slides" => {
+                    let items: Vec<String> = arg.split('|').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
+                    if items.is_empty() {
+                        return Err(tr("Value=Presentation|файл_или_адрес|…", "Value=Presentation|Datei_oder_Adresse|…").into());
+                    }
+                    InputKind::Presentation(crate::input::PresentSpec { items, ..Default::default() })
+                }
+                other => return Err(trf!("Неизвестный тип входа {other}", "Unbekannter Eingangstyp {other}")),
             };
             let name = q.get("title").cloned();
             s.add_input(kind, name);
@@ -305,10 +348,10 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         }
         "setlayer" | "setmultiviewoverlay" => {
             let id = input()?;
-            let (idx, key) = value.split_once(',').ok_or("Value=номер_слоя,вход")?;
-            let idx: usize = idx.trim().parse::<usize>().map_err(|_| "номер слоя")?.max(1) - 1;
-            let other = s.resolve(key).ok_or("Вход слоя не найден")?;
-            let i = s.find_mut(id).ok_or("Вход не найден")?;
+            let (idx, key) = value.split_once(',').ok_or(tr("Value=номер_слоя,вход", "Value=Ebenennummer,Eingang"))?;
+            let idx: usize = idx.trim().parse::<usize>().map_err(|_| tr("номер слоя", "Ebenennummer"))?.max(1) - 1;
+            let other = s.resolve(key).ok_or(tr("Вход слоя не найден", "Eingang der Ebene nicht gefunden"))?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden"))?;
             while i.cfg.layers.len() <= idx {
                 let n = i.cfg.layers.len() as f32;
                 i.cfg.layers.push(crate::input::Layer {
@@ -325,14 +368,14 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
             let id = input()?;
             let v: Vec<f32> = value.split(',').filter_map(|x| x.trim().parse().ok()).collect();
             if v.len() != 4 {
-                return Err("Value=слева,сверху,справа,снизу (0..1)".into());
+                return Err(tr("Value=слева,сверху,справа,снизу (0..1)", "Value=links,oben,rechts,unten (0..1)").into());
             }
-            let i = s.find_mut(id).ok_or("Вход не найден")?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden"))?;
             i.cfg.pos.crop = [v[0].clamp(0.0, 1.0), v[1].clamp(0.0, 1.0), v[2].clamp(0.0, 1.0), v[3].clamp(0.0, 1.0)];
         }
         "setbrightness" | "setcontrast" | "setsaturation" => {
             let id = input()?;
-            let i = s.find_mut(id).ok_or("Вход не найден")?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden"))?;
             match fl.as_str() {
                 "setbrightness" => i.cfg.color.brightness = num(0.0).clamp(-1.0, 1.0),
                 "setcontrast" => i.cfg.color.contrast = num(1.0).clamp(0.0, 3.0),
@@ -341,7 +384,7 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         }
         "chromakeyon" | "chromakeyoff" | "setchromakeycolor" | "setchromakeytolerance" => {
             let id = input()?;
-            let i = s.find_mut(id).ok_or("Вход не найден")?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden"))?;
             match fl.as_str() {
                 "chromakeyon" => i.cfg.chroma.enabled = true,
                 "chromakeyoff" => i.cfg.chroma.enabled = false,
@@ -373,10 +416,10 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
             }
         }
         "setstreamurl" => {
-            let (n, url) = value.split_once(',').ok_or("Value=номер,адрес")?;
-            let n: usize = n.trim().parse::<usize>().map_err(|_| "номер направления 1..3")?;
+            let (n, url) = value.split_once(',').ok_or(tr("Value=номер,адрес", "Value=Nummer,Adresse"))?;
+            let n: usize = n.trim().parse::<usize>().map_err(|_| tr("номер направления 1..3", "Zielnummer 1..3"))?;
             if !(1..=3).contains(&n) {
-                return Err("номер направления 1..3".into());
+                return Err(tr("номер направления 1..3", "Zielnummer 1..3").into());
             }
             let d = &mut s.settings.streams[n - 1];
             d.url = url.trim().to_string();
@@ -400,7 +443,7 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         "savepreset" | "openpreset" => {
             let path = std::path::PathBuf::from(value.trim());
             if value.trim().is_empty() {
-                return Err("Value=путь к файлу .fmx".into());
+                return Err(tr("Value=путь к файлу .fmx", "Value=Pfad zur .fmx-Datei").into());
             }
             if fl == "savepreset" {
                 crate::preset::save_preset(&path, &s.to_preset()).map_err(|e| format!("{e:#}"))?;
@@ -417,7 +460,7 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
                 i.cfg.name = value.clone();
             }
         }
-        _ => return Err(format!("Неизвестная функция {f}")),
+        _ => return Err(trf!("Неизвестная функция {f}", "Unbekannte Funktion {f}")),
     }
     Ok(())
 }
@@ -436,13 +479,13 @@ pub fn spawn(studio: Shared, port: u16) {
                 }
             }
             let Some((server, port)) = found else {
-                studio.lock().log(format!("Веб-API: порты {port}…{} заняты", port.saturating_add(9)));
+                studio.lock().log(trf!("Веб-API: порты {port}…{} заняты", "Web-API: Ports {port}…{} sind belegt", port.saturating_add(9)));
                 return;
             };
             {
                 let mut s = studio.lock();
                 s.api_url = Some(format!("http://localhost:{port}/"));
-                s.log(format!("Веб-контроллер: http://localhost:{port}/"));
+                s.log(trf!("Веб-контроллер: http://localhost:{port}/", "Web-Controller: http://localhost:{port}/"));
             }
             for req in server.incoming_requests() {
                 let url = req.url().to_string();

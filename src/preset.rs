@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use crate::studio::{Preset, Settings};
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
@@ -33,10 +34,10 @@ pub fn save_settings(s: &Settings) {
 
 pub fn save_preset(path: &Path, p: &Preset) -> Result<()> {
     let t = serde_json::to_string_pretty(p)?;
-    std::fs::write(path, t).with_context(|| format!("не удалось записать {}", path.display()))
+    std::fs::write(path, t).with_context(|| trf!("не удалось записать {}", "{} konnte nicht geschrieben werden", path.display()))
 }
 
 pub fn load_preset(path: &Path) -> Result<Preset> {
-    let t = std::fs::read_to_string(path).with_context(|| format!("не удалось прочитать {}", path.display()))?;
-    serde_json::from_str(&t).context("файл проекта повреждён")
+    let t = std::fs::read_to_string(path).with_context(|| trf!("не удалось прочитать {}", "{} konnte nicht gelesen werden", path.display()))?;
+    serde_json::from_str(&t).context(tr("файл проекта повреждён", "Projektdatei ist beschädigt"))
 }
