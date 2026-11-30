@@ -1,8 +1,21 @@
 # FerroMix
 
-Учебная студия видеомикширования и трансляций в стиле vMix, написанная на Rust (egui + GStreamer). Linux и Windows.
+Учебная студия видеомикширования и трансляций в стиле vMix, написанная на Rust (egui + GStreamer). Основная платформа — **Windows 10/11 x64**, также работает в Linux.
 
 Подробности о функциях и проверке — в файле «Состояние проекта.docx».
+
+## Установка на Windows
+
+Скачайте последнюю версию со страницы [Releases](https://github.com/Xaika1/ferromix/releases/latest):
+
+- **`FerroMix-<версия>-Setup-x64.exe`** — установщик. Права администратора не нужны: программа ставится в `%LOCALAPPDATA%\Programs\FerroMix`, создаются ярлыки в «Пуске» и на рабочем столе, удаление — через «Параметры → Приложения». Язык установщика (Deutsch/Русский) выбирается при запуске.
+- **`FerroMix-<версия>-windows-x64.zip`** — портативная версия: распакуйте в любую папку и запустите `FerroMix.cmd`.
+
+GStreamer и Poppler (для PDF) уже входят в сборку, ничего дополнительно ставить не нужно. Необязательно: LibreOffice — чтобы показывать презентации PowerPoint/ODP напрямую.
+
+Если Windows SmartScreen предупреждает о неизвестном издателе — «Подробнее» → «Выполнить в любом случае» (сборка не подписана сертификатом).
+
+Настройки хранятся в `%APPDATA%\ferromix\settings.json`, журналы проверки — в `%LOCALAPPDATA%\FerroMix\logs\`.
 
 ## Язык / Sprache
 
@@ -15,31 +28,11 @@ Die Oberfläche ist auf Deutsch (Standard) und Russisch verfügbar. Umschalten �
 Вход «📑 Präsentation / Webseiten» показывает слайды из:
 
 - PDF (страницы рендерит Poppler: `pdftoppm`/`pdfinfo`; в Windows-сборку он уже встроен);
-- PowerPoint / ODP / Word / Excel (конвертируются через LibreOffice, если он установлен);
+- PowerPoint / ODP / Word / Excel (конвертируются через LibreOffice — на Windows его нужно установить отдельно с libreoffice.org);
 - изображений и папок с изображениями;
-- сайтов (снимок страницы через Chromium/Chrome/Edge или Firefox в фоновом режиме; можно задать высоту страницы для прокрутки и автообновление).
+- сайтов (снимок страницы через Microsoft Edge, который есть в Windows, либо Chrome/Firefox/Chromium; можно задать высоту страницы для прокрутки и автообновление).
 
 Листание: кнопки ⏮ ◀ ▶ ⏭ под предпросмотром/выходом, клавиши →/PageDown, ←/PageUp, ↑/↓ — прокрутка страницы, автосмена по таймеру. API: `NextItem`, `PreviousItem`, `SelectIndex&Value=N`, `LastItem`, `ScrollUp`, `ScrollDown`, `SetScroll&Value=0..100`; добавление: `AddInput&Value=Presentation|файл.pdf|https://сайт`.
-
-## Сборка под Linux
-
-Нужны Rust (rustup) и GStreamer с плагинами good/bad/ugly и libav.
-
-```
-./install-linux.sh   # сборка + ярлык в меню приложений
-./ferromix.sh        # запуск из папки проекта (пересобирает при изменениях)
-```
-
-## Сборка под Windows (кросс-компиляция в Docker)
-
-```
-./build-windows.sh gstreamer-1.0-mingw-x86_64-1.28.8.exe
-```
-
-Результат в `target/wincross/dist/`:
-
-- `FerroMix-<версия>-Setup-x64.exe` — установщик (ставит в профиль пользователя без прав администратора, ярлыки в «Пуск» и на рабочем столе, удаление через «Приложения»);
-- `FerroMix-windows-x64.zip` — портативная версия, запуск `FerroMix.cmd`.
 
 ## Проверка запуска с журналом
 
@@ -55,6 +48,16 @@ Die Oberfläche ist auf Deutsch (Standard) und Russisch verfügbar. Umschalten �
 6. Запуск FerroMix с подробными логами (`GST_DEBUG=2`, `RUST_BACKTRACE=1`) и ожидание ответа веб-API (до 30 с).
 7. После закрытия программы — код выхода и полный вывод программы.
 
+### Windows
+
+1. Откройте меню «Пуск» → папка FerroMix → «FerroMix Startprüfung (Protokoll)» / «FerroMix — проверка запуска (журнал)». В портативной версии — дважды щёлкните `FerroMix-check.cmd` в папке программы.
+2. Откроется консоль с ходом проверки, затем окно FerroMix.
+3. Повторите действие, при котором возникает проблема, и закройте FerroMix — журнал допишется, консоль покажет путь к нему.
+
+Для автотеста из консоли: `powershell -ExecutionPolicy Bypass -File check-launch.ps1 -Quick` (параметры `-Timeout 60`, `-Exe путь\к\ferromix.exe`).
+
+Журнал: `%LOCALAPPDATA%\FerroMix\logs\launch-ДАТА_ВРЕМЯ.log` (вставьте этот путь в адресную строку Проводника).
+
 ### Linux
 
 Из папки проекта:
@@ -69,16 +72,6 @@ Die Oberfläche ist auf Deutsch (Standard) und Russisch verfügbar. Umschalten �
 
 Журнал: `~/.local/state/ferromix/logs/launch-ДАТА_ВРЕМЯ.log` — путь выводится в конце.
 
-### Windows
-
-1. Откройте меню «Пуск» → папка FerroMix → «FerroMix Startprüfung (Protokoll)» / «FerroMix — проверка запуска (журнал)». В портативной версии — дважды щёлкните `FerroMix-check.cmd` в папке программы.
-2. Откроется консоль с ходом проверки, затем окно FerroMix.
-3. Повторите действие, при котором возникает проблема, и закройте FerroMix — журнал допишется, консоль покажет путь к нему.
-
-Для автотеста из консоли: `powershell -ExecutionPolicy Bypass -File check-launch.ps1 -Quick` (параметры `-Timeout 60`, `-Exe путь\к\ferromix.exe`).
-
-Журнал: `%LOCALAPPDATA%\FerroMix\logs\launch-ДАТА_ВРЕМЯ.log` (вставьте этот путь в адресную строку Проводника).
-
 ### Как читать результат
 
 | Строка в журнале | Что значит | Что делать |
@@ -86,13 +79,35 @@ Die Oberfläche ist auf Deutsch (Standard) und Russisch verfügbar. Umschalten �
 | `РЕЗУЛЬТАТ / ERGEBNIS: OK` | программа запустилась, веб-API отвечает | всё в порядке; если проблема в конкретной функции — смотрите раздел «Вывод программы» |
 | `процесс работает, но веб-API не ответил` | окно открылось, но API выключен или все порты 8088–8097 заняты | включить «Веб-API» в Einstellungen → Optionen или освободить порт |
 | `FAIL — процесс завершился при запуске` | программа упала сразу | смотреть последние строки «Вывод программы», код выхода; в Linux — `coredumpctl info` |
-| `[--]` у элемента GStreamer | не хватает плагина | Linux: `sudo pacman -S gst-plugins-good gst-plugins-bad gst-plugins-ugly gst-libav`; Windows: переустановить FerroMix |
-| `[--] pdftoppm` | PDF-презентации не будут работать | Linux: `sudo pacman -S poppler`; Windows: переустановить FerroMix (Poppler входит в сборку) |
+| `[--]` у элемента GStreamer | не хватает плагина | Windows: переустановить FerroMix (GStreamer входит в сборку); Linux: `sudo pacman -S gst-plugins-good gst-plugins-bad gst-plugins-ugly gst-libav` |
+| `[--] pdftoppm` | PDF-презентации не будут работать | Windows: переустановить FerroMix (Poppler входит в сборку); Linux: `sudo pacman -S poppler` |
 | `[--] LibreOffice` | не откроются PowerPoint/ODP | установить LibreOffice или сохранить презентацию в PDF |
-| `[--] браузер для сайтов` | сайты в презентации не покажутся | установить Chromium/Chrome/Edge/Firefox |
+| `[--] браузер для сайтов` | сайты в презентации не покажутся | Windows: Edge есть в системе — проверьте, не удалён ли он, или установите Chrome/Firefox; Linux: Chromium/Firefox |
 
 Для сообщения об ошибке приложите файл журнала целиком — в нём нет ключей трансляций, но есть пути к файлам и адреса потоков, просмотрите его перед отправкой.
 
 ## Веб-API
 
 `http://localhost:8088/api/?Function=...` — функции в стиле vMix (Cut, Fade, AddInput, StartRecording и др.), веб-пульт на `http://localhost:8088/`.
+## Сборка под Windows (кросс-компиляция в Docker на Linux)
+
+```
+./build-windows.sh gstreamer-1.0-mingw-x86_64-1.28.8.exe
+```
+
+Poppler для Windows берётся из `../ferromix-wbuild/poppler/bin` (или из папки в переменной `POPPLER_DIR`) — это `pdftoppm.exe`, `pdfinfo.exe` и их DLL из [poppler-windows](https://github.com/oschwartz10612/poppler-windows/releases).
+
+Результат в `target/wincross/dist/`:
+
+- `FerroMix-<версия>-Setup-x64.exe` — установщик;
+- `FerroMix-windows-x64.zip` — портативная версия (`FerroMix.cmd`, проверка запуска — `FerroMix-check.cmd`).
+
+## Linux
+
+Нужны Rust (rustup), GStreamer с плагинами good/bad/ugly и libav, для PDF — poppler.
+
+```
+./install-linux.sh   # сборка + ярлык в меню приложений
+./ferromix.sh        # запуск из папки проекта (пересобирает при изменениях)
+./check-launch.sh    # проверка запуска с журналом
+```
