@@ -38,6 +38,7 @@ jobs:
             echo "$KEYSTORE_B64" | base64 -d > release.jks
             printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=ferromix\nkeyPassword=%s\n' "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > keystore.properties
             echo "Release signing key: yes"
+            echo "SIGNED=yes" >> "$GITHUB_ENV"
           else
             echo "::warning::ANDROID_KEYSTORE_B64 / ANDROID_KEYSTORE_PASSWORD secrets are not set — APK is signed with a temporary debug key"
           fi
@@ -56,7 +57,7 @@ jobs:
           path: android/FerroMix-Remote-*.apk
 
       - name: Attach to release
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' && env.SIGNED == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ github.event.release.tag_name }}" FerroMix-Remote-*.apk --clobber
