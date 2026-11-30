@@ -134,6 +134,7 @@ class ConnectActivity : AppCompatActivity() {
                         .putExtra("name", serverName)
                 )
             } catch (_: UnauthorizedException) {
+                b.status.text = ""
                 askPin(host, port, name, pin.isNotEmpty())
             } catch (e: Exception) {
                 b.status.text = getString(R.string.connect_failed, e.message ?: e.javaClass.simpleName)

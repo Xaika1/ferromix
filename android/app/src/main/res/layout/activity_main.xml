@@ -133,6 +133,7 @@
 
                 <com.google.android.material.slider.Slider
                     android:id="@+id/tbar"
+            app:tickVisible="false"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:stepSize="1"
