@@ -57,6 +57,9 @@ jobs:
           if (-not $pc) { throw "GStreamer was not installed" }
           $root = $pc.Directory.Parent.Parent.FullName
           Write-Host "GStreamer root: $root"
+          foreach ($lib in 'libgcc.a', 'libgcc_eh.a', 'libmingw32.a', 'libmingwex.a', 'libmoldname.a') {
+              Remove-Item (Join-Path $root "lib\$lib") -ErrorAction SilentlyContinue
+          }
           "GST_ROOT=$root" >> $env:GITHUB_ENV
           Remove-Item $exe
 
