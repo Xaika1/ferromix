@@ -77,10 +77,10 @@ try {
         Where-Object { $_.Id -in 19, 20 } | Select-Object -First 8
     foreach ($e in $wu) {
         $state = if ($e.Id -eq 19) { L 'installiert' 'installed' 'установлено' } else { L 'FEHLER' 'FAILED' 'ОШИБКА' }
-        $name = [regex]::Match($e.Message, '(?:: |«|")([^«"]*?(KB\d+)[^»"]*)').Groups[1].Value
+        $name = [string]$e.Properties[0].Value
         if (-not $name) { $name = ($e.Message -split "`n")[0] }
         Say "  [$($e.TimeCreated.ToString('yyyy-MM-dd HH:mm'))] $state  $($name.Trim())"
-        if ($e.Id -eq 19 -and $e.TimeCreated -gt (Get-Date).AddDays(-3)) { $updateRecent = $true }
+        if ($e.Id -eq 19 -and $e.TimeCreated -gt (Get-Date).AddDays(-3) -and $name -notmatch 'KB2267602|Defender|Security Intelligence') { $updateRecent = $true }
     }
 } catch {
     if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') {
@@ -98,7 +98,7 @@ try {
 } catch {}
 Check (L 'Kein Neustart nach Update ausstehend' 'No restart pending after update' 'Перезагрузка после обновления не требуется') (-not $rebootPending) (L 'Windows wartet auf einen Neustart — bitte PC neu starten' 'Windows is waiting for a restart — please restart the PC' 'Windows ждёт перезагрузки — перезагрузите ПК')
 $wuService = Get-Service -Name wuauserv -ErrorAction SilentlyContinue
-$installer = Get-Process -Name TiWorker, TrustedInstaller, MoUsoCoreWorker -ErrorAction SilentlyContinue
+$installer = Get-Process -Name TiWorker -ErrorAction SilentlyContinue
 Check (L 'Keine Update-Installation läuft gerade' 'No update installation running right now' 'Сейчас обновления не устанавливаются') (-not $installer) (L 'Windows installiert gerade Updates — warten und neu starten' 'Windows is installing updates — wait and restart' 'Windows сейчас ставит обновления — дождитесь и перезагрузите ПК')
 if ($wuService) { Say "wuauserv: $($wuService.Status)" }
 
