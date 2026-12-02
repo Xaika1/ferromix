@@ -187,6 +187,7 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         return Ok(());
     }
     match fl.as_str() {
+        "checkupdate" => crate::update::check(true),
         "cutdirect" | "activeinput" => {
             let id = input()?;
             s.cut_to(id);
@@ -636,6 +637,7 @@ pub fn spawn(studio: Shared, views: SharedViews, port: u16) {
                             }
                         }
                         "/api/json" => text(state_json(&studio.lock()), "application/json; charset=utf-8", 200),
+                        "/api/update" => text(crate::update::status_json(), "application/json; charset=utf-8", 200),
                         "/api/log" => {
                             let s = studio.lock();
                             let t = s.log.iter().map(|(t, m)| format!("{t} {m}\n")).collect::<String>();

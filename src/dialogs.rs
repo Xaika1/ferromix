@@ -899,6 +899,14 @@ fn settings_window(w: &mut Windows, ctx: &egui::Context, s: &mut Studio, actions
                 ui.text_edit_singleline(&mut s.settings.vcam_device);
                 ui.end_row();
             }
+            ui.label(tr("Обновления", "Updates", "Updates"));
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut s.settings.check_updates, tr("проверять при запуске", "beim Start prüfen", "check on startup"));
+                if ui.button(tr("Проверить сейчас", "Jetzt prüfen", "Check now")).clicked() {
+                    crate::update::check(true);
+                }
+            });
+            ui.end_row();
             ui.label("Sprache / Language / Язык");
             let mut lang = s.settings.language;
             egui::ComboBox::from_id_salt("lang").selected_text(lang.native_name()).show_ui(ui, |ui| {

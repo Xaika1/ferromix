@@ -178,6 +178,10 @@ impl App {
         setup_style(&cc.egui_ctx);
         let settings = preset::load_settings();
         preset::save_settings(&settings);
+        crate::update::set_context(&cc.egui_ctx);
+        if settings.check_updates {
+            crate::update::check(false);
+        }
         let api_on = settings.api_enabled;
         let port = settings.api_port;
         let last = settings.last_preset.clone();
@@ -463,6 +467,9 @@ impl App {
                     if ui.button(tr("Веб-контроллер в браузере", "Web-Controller im Browser", "Web controller in browser")).clicked() {
                         let url = s.api_url.clone().unwrap_or_else(|| format!("http://localhost:{}/", s.settings.api_port));
                         ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                    }
+                    if ui.button(tr("Проверить обновления", "Nach Updates suchen", "Check for updates")).clicked() {
+                        crate::update::check(true);
                     }
                     if ui.button(tr("О программе", "Über FerroMix", "About FerroMix")).clicked() {
                         self.w.about = true;
@@ -1143,6 +1150,76 @@ impl App {
     }
 }
 
+fn update_bar(ui: &mut egui::Ui, s: &Studio) {
+    use crate::update::{self, Phase};
+    let (phase, rel, dismissed, manual) = update::snapshot();
+    let show = match phase {
+        Phase::Available => !dismissed,
+        Phase::Downloading | Phase::Installing => true,
+        Phase::Checking | Phase::UpToDate | Phase::Failed(_) => manual && !dismissed,
+        Phase::Idle => false,
+    };
+    if !show {
+        return;
+    }
+    let latest = rel.as_ref().map(|r| r.version.clone()).unwrap_or_default();
+    let page = rel.as_ref().map(|r| r.page.clone()).unwrap_or_else(|| update::RELEASES_PAGE.to_string());
+    let fill = match phase {
+        Phase::Failed(_) => Color32::from_rgb(110, 45, 40),
+        Phase::Available | Phase::Downloading | Phase::Installing => Color32::from_rgb(30, 80, 120),
+        _ => Color32::from_rgb(50, 50, 58),
+    };
+    egui::Panel::top("update").frame(egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(10, 5))).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            match &phase {
+                Phase::Checking => {
+                    ui.spinner();
+                    ui.label(tr("Проверка обновлений…", "Suche nach Updates…", "Checking for updates…"));
+                }
+                Phase::UpToDate => {
+                    ui.label(trf!("Установлена последняя версия ({})", "Sie verwenden die neueste Version ({})", "You have the latest version ({})", update::current_version()));
+                }
+                Phase::Failed(e) => {
+                    ui.label(trf!("Не удалось обновить: {e}", "Update fehlgeschlagen: {e}", "Update failed: {e}"));
+                }
+                Phase::Available => {
+                    ui.label(RichText::new(trf!("Доступна новая версия FerroMix {latest} (у вас {})", "Neue FerroMix-Version {latest} verfügbar (installiert: {})", "New FerroMix version {latest} available (installed: {})", update::current_version())).strong());
+                    let busy = s.outputs_active();
+                    if update::can_self_install() {
+                        let b = ui.add_enabled(!busy, egui::Button::new(tr("Обновить", "Aktualisieren", "Update")));
+                        if busy {
+                            b.on_disabled_hover_text(tr("Сначала остановите запись и трансляцию", "Zuerst Aufnahme und Streaming stoppen", "Stop recording and streaming first"));
+                        } else if b.on_hover_text(tr("Скачать, закрыть FerroMix, установить и запустить снова", "Herunterladen, FerroMix schließen, installieren und neu starten", "Download, close FerroMix, install and start again")).clicked() {
+                            update::install();
+                        }
+                    } else if ui.button(tr("Скачать", "Herunterladen", "Download")).clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(page.clone()));
+                    }
+                    if ui.button(tr("Что нового", "Was ist neu", "What's new")).clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(page.clone()));
+                    }
+                }
+                Phase::Downloading => {
+                    ui.spinner();
+                    ui.label(trf!("Загрузка FerroMix {latest}…", "FerroMix {latest} wird heruntergeladen…", "Downloading FerroMix {latest}…"));
+                }
+                Phase::Installing => {
+                    ui.spinner();
+                    ui.label(tr("Установка обновления, FerroMix перезапустится…", "Update wird installiert, FerroMix startet neu…", "Installing update, FerroMix will restart…"));
+                }
+                Phase::Idle => {}
+            }
+            if !matches!(phase, Phase::Checking | Phase::Downloading | Phase::Installing) {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button(tr("Позже", "Später", "Later")).clicked() {
+                        update::dismiss();
+                    }
+                });
+            }
+        });
+    });
+}
+
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
@@ -1154,6 +1231,7 @@ impl eframe::App for App {
             let mut s = studio.lock();
             self.shortcuts(&ctx, &mut s, &mut actions);
             self.menu(ui, &mut s, &mut actions);
+            update_bar(ui, &s);
             self.bottom_bar(ui, &mut s, &mut actions);
             self.inputs_panel(ui, &mut s);
             self.audio_panel(ui, &mut s);

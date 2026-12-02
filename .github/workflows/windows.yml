@@ -149,6 +149,21 @@ jobs:
           Remove-Item installer.nsi, ferromix.ico
           Pop-Location
 
+      - name: Silent install check
+        shell: pwsh
+        run: |
+          $setup = Resolve-Path "dist\FerroMix-$env:VERSION-Setup-x64.exe"
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\FerroMix'
+          Start-Process -FilePath $setup -ArgumentList '/S' -Wait
+          if (-not (Test-Path "$dir\bin\ferromix.exe")) { throw "silent install failed" }
+          if (-not (Test-Path "$dir\uninstall.exe")) { throw "uninstall.exe missing" }
+          Remove-Item "$env:USERPROFILE\Desktop\FerroMix.lnk" -ErrorAction SilentlyContinue
+          Start-Process -FilePath $setup -ArgumentList '/S' -Wait
+          if (Test-Path "$env:USERPROFILE\Desktop\FerroMix.lnk") { throw "desktop shortcut re-created on update" }
+          $v = (Get-Item "$dir\bin\ferromix.exe").VersionInfo.ProductVersion
+          Write-Host "Installed $v"
+          Start-Process -FilePath "$dir\uninstall.exe" -ArgumentList '/S' -Wait
+
       - uses: actions/upload-artifact@v4
         with:
           name: FerroMix-${{ env.VERSION }}-windows

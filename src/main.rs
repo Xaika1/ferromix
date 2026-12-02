@@ -17,6 +17,7 @@ mod preset;
 mod present;
 mod studio;
 mod title;
+mod update;
 
 
 use eframe::egui;

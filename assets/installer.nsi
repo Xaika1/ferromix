@@ -75,10 +75,6 @@ LangString SecDesktopName ${LANG_GERMAN} "Desktop-Verknüpfung"
 LangString SecDesktopName ${LANG_ENGLISH} "Desktop shortcut"
 LangString SecDesktopName ${LANG_RUSSIAN} "Ярлык на рабочем столе"
 
-Function .onInit
-  !insertmacro MUI_LANGDLL_DISPLAY
-FunctionEnd
-
 Function un.onInit
   !insertmacro MUI_UNGETLANGUAGE
 FunctionEnd
@@ -114,6 +110,13 @@ SectionEnd
 Section "$(SecDesktopName)" SecDesktop
   CreateShortcut "$DESKTOP\FerroMix.lnk" "$INSTDIR\bin\ferromix.exe" "" "$INSTDIR\ferromix.ico"
 SectionEnd
+
+Function .onInit
+  !insertmacro MUI_LANGDLL_DISPLAY
+  IfSilent 0 +3
+  IfFileExists "$DESKTOP\FerroMix.lnk" +2 0
+  SectionSetFlags ${SecDesktop} 0
+FunctionEnd
 
 Section "Uninstall"
   Delete "$DESKTOP\FerroMix.lnk"

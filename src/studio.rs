@@ -222,6 +222,7 @@ pub struct Settings {
     pub language: crate::i18n::Lang,
     pub remote_pin: String,
     pub remote_pin_enabled: bool,
+    pub check_updates: bool,
 }
 
 pub fn default_record_dir() -> String {
@@ -249,6 +250,7 @@ impl Default for Settings {
             language: crate::i18n::Lang::De,
             remote_pin: crate::api::new_pin(),
             remote_pin_enabled: true,
+            check_updates: true,
         }
     }
 }
