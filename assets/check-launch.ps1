@@ -58,12 +58,21 @@ try {
 
 Section (L 'Programmdateien' 'Program files' 'Файлы программы')
 $plugins = Join-Path $root 'lib\gstreamer-1.0'
-Check "bin\*.dll: $((Get-ChildItem (Join-Path $root 'bin') -Filter *.dll -ErrorAction SilentlyContinue).Count)" (Test-Path (Join-Path $root 'bin\gstreamer-1.0-0.dll'))
+function FindDll([string]$dir, [string]$name) {
+    foreach ($n in @("lib$name.dll", "$name.dll")) {
+        if (Test-Path (Join-Path $dir $n)) { return $n }
+    }
+    return $null
+}
+$bin = Join-Path $root 'bin'
+$core = FindDll $bin 'gstreamer-1.0-0'
+Check "bin\*.dll: $((Get-ChildItem $bin -Filter *.dll -ErrorAction SilentlyContinue).Count), $core" ([bool]$core)
 Check "lib\gstreamer-1.0: $((Get-ChildItem $plugins -Filter *.dll -ErrorAction SilentlyContinue).Count) plugins" (Test-Path $plugins)
 foreach ($p in @('gstcoreelements', 'gstplayback', 'gstvideotestsrc', 'gstvideoconvertscale', 'gstapp', 'gstaudioconvert',
                  'gstisomp4', 'gstmatroska', 'gstflv', 'gstmpegtsmux', 'gstx264', 'gstlibav', 'gstrtmp2', 'gstsrt',
                  'gstd3d11', 'gstwasapi', 'gstmediafoundation')) {
-    Check $p (Test-Path (Join-Path $plugins "$p.dll"))
+    $f = FindDll $plugins $p
+    if ($f) { Check $f $true } else { Check $p $false }
 }
 Check "gst-plugin-scanner" (Test-Path (Join-Path $root 'libexec\gstreamer-1.0\gst-plugin-scanner.exe'))
 
@@ -100,6 +109,7 @@ $env:RUST_BACKTRACE = '1'
 Say "GST_DEBUG=$($env:GST_DEBUG) RUST_BACKTRACE=1"
 $start = Get-Date
 $proc = Start-Process -FilePath $Exe -WorkingDirectory (Split-Path $Exe) -RedirectStandardOutput $appOut -RedirectStandardError $appErr -PassThru
+$null = $proc.Handle
 Say "PID $($proc.Id)"
 
 $status = 'FAIL'
@@ -144,10 +154,43 @@ if ($Quick -and -not $proc.HasExited) {
 $proc.WaitForExit()
 
 Section (L 'Beendet' 'Finished' 'Завершение')
+$proc.Refresh()
 $code = $proc.ExitCode
-Say "$(L 'Exit-Code' 'Exit code' 'Код выхода'): $code  ($(L 'Laufzeit' 'run time' 'время работы') $([int]((Get-Date) - $start).TotalSeconds) s)"
-if ($code -lt 0 -or $code -gt 255) {
-    Say ("{0} 0x{1:X8}" -f (L 'Absturz, Code' 'Crash, code' 'Аварийное завершение, код'), $code)
+if ($null -eq $code) {
+    Say "$(L 'Exit-Code' 'Exit code' 'Код выхода'): ?  ($(L 'Laufzeit' 'run time' 'время работы') $([int]((Get-Date) - $start).TotalSeconds) s)"
+} else {
+    $hex = '0x{0:X8}' -f ([int64]$code -band 4294967295)
+    Say "$(L 'Exit-Code' 'Exit code' 'Код выхода'): $code ($hex)  ($(L 'Laufzeit' 'run time' 'время работы') $([int]((Get-Date) - $start).TotalSeconds) s)"
+    $known = @{
+        '0xC0000135' = (L 'DLL nicht gefunden' 'DLL not found' 'не найдена DLL')
+        '0xC0000139' = (L 'Einsprungpunkt in einer DLL nicht gefunden (falsche DLL-Version)' 'entry point not found in a DLL (wrong DLL version)' 'в DLL нет нужной функции (не та версия DLL)')
+        '0xC0000142' = (L 'DLL-Initialisierung fehlgeschlagen' 'DLL initialization failed' 'ошибка инициализации DLL')
+        '0xC000007B' = (L 'falsche DLL-Architektur (32/64 Bit)' 'wrong DLL architecture (32/64 bit)' 'DLL не той разрядности (32/64)')
+        '0xC0000005' = (L 'Speicherzugriffsverletzung (oft Grafiktreiber)' 'access violation (often the graphics driver)' 'нарушение доступа к памяти (часто видеодрайвер)')
+        '0xC0000409' = (L 'Stapelpufferüberlauf / Abbruch' 'stack buffer overrun / abort' 'аварийная остановка (stack buffer overrun / abort)')
+        '0xC000001D' = (L 'unzulässiger Prozessorbefehl' 'illegal instruction' 'недопустимая инструкция процессора')
+        '0x00000065' = (L 'Rust-Panik' 'Rust panic' 'паника Rust')
+    }
+    if ($known.ContainsKey($hex)) { Say "  -> $($known[$hex])" }
+}
+
+Section (L 'Windows-Ereignisprotokoll' 'Windows event log' 'Журнал событий Windows')
+if ($code) { Start-Sleep -Seconds 2 }
+try {
+    $events = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $start.AddSeconds(-5) } -ErrorAction Stop |
+        Where-Object { $_.ProviderName -in @('Application Error', 'Windows Error Reporting', 'SideBySide', 'Application Hang') -and $_.Message -match 'ferromix' } |
+        Select-Object -First 3
+    if ($events) {
+        foreach ($e in $events) {
+            Say "[$($e.TimeCreated.ToString('HH:mm:ss'))] $($e.ProviderName) ($($e.Id))"
+            Say $e.Message
+            Say ""
+        }
+    } else {
+        Say (L 'keine Einträge zu ferromix.exe' 'no entries for ferromix.exe' 'записей о ferromix.exe нет')
+    }
+} catch {
+    Say "$(L 'nicht verfügbar' 'unavailable' 'недоступен'): $_"
 }
 
 Section (L 'Programmausgabe' 'Program output' 'Вывод программы')

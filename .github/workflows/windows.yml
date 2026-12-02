@@ -1,0 +1,148 @@
+name: Windows build
+
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - "android/**"
+      - ".github/workflows/android.yml"
+      - "*.md"
+      - "*.docx"
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+env:
+  GST_VERSION: "1.28.8"
+  GST_SHA256: "a88aab37bbba8cbb7933624b7f2ce3842aede0d8562e7cd599255537fa831e82"
+  POPPLER_TAG: "v26.09.0-0"
+  POPPLER_ZIP: "Release-26.09.0-0.zip"
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          path-type: inherit
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-binutils
+            mingw-w64-x86_64-pkgconf
+            zip
+            unzip
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable-x86_64-pc-windows-gnu
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: GStreamer
+        shell: pwsh
+        run: |
+          $exe = "$env:RUNNER_TEMP\gstreamer.exe"
+          Invoke-WebRequest -UseBasicParsing -Uri "https://gstreamer.freedesktop.org/data/pkg/windows/$env:GST_VERSION/mingw/gstreamer-1.0-mingw-x86_64-$env:GST_VERSION.exe" -OutFile $exe
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:GST_SHA256) { throw "GStreamer installer SHA256 mismatch: $hash" }
+          Start-Process -FilePath $exe -Wait -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', '/TYPE=devel', '/DIR=C:\gst'
+          $pc = Get-ChildItem C:\gst -Recurse -Filter gstreamer-1.0.pc | Select-Object -First 1
+          if (-not $pc) { throw "GStreamer was not installed" }
+          $root = $pc.Directory.Parent.Parent.FullName
+          Write-Host "GStreamer root: $root"
+          "GST_ROOT=$root" >> $env:GITHUB_ENV
+          Remove-Item $exe
+
+      - name: Poppler
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\poppler.zip"
+          Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/oschwartz10612/poppler-windows/releases/download/$env:POPPLER_TAG/$env:POPPLER_ZIP" -OutFile $zip
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\poppler"
+          $bin = Get-ChildItem "$env:RUNNER_TEMP\poppler" -Recurse -Filter pdftoppm.exe | Select-Object -First 1
+          if (-not $bin) { throw "pdftoppm.exe not found in Poppler archive" }
+          "POPPLER_BIN=$($bin.DirectoryName)" >> $env:GITHUB_ENV
+
+      - name: Build
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          ROOT="$(cygpath -u "$GST_ROOT")"
+          export PKG_CONFIG_PATH="$ROOT/lib/pkgconfig"
+          export PKG_CONFIG="$(command -v pkgconf)"
+          pkgconf --modversion gstreamer-1.0
+          cargo build --release --target x86_64-pc-windows-gnu
+
+      - name: Package
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          ROOT="$(cygpath -u "$GST_ROOT")"
+          PB="$(cygpath -u "$POPPLER_BIN")"
+          VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          OUT=dist/FerroMix
+          rm -rf dist && mkdir -p "$OUT/bin" "$OUT/lib/gstreamer-1.0" "$OUT/libexec" "$OUT/poppler/bin"
+          cp target/x86_64-pc-windows-gnu/release/ferromix.exe "$OUT/bin/"
+          cp "$ROOT"/bin/*.dll "$OUT/bin/"
+          cp "$ROOT"/lib/gstreamer-1.0/*.dll "$OUT/lib/gstreamer-1.0/"
+          if [ -d "$ROOT/lib/gio/modules" ]; then mkdir -p "$OUT/lib/gio/modules" && cp "$ROOT"/lib/gio/modules/*.dll "$OUT/lib/gio/modules/"; fi
+          if [ -d "$ROOT/libexec/gstreamer-1.0" ]; then cp -r "$ROOT/libexec/gstreamer-1.0" "$OUT/libexec/"; fi
+          if [ -d "$ROOT/etc/ssl" ]; then mkdir -p "$OUT/etc" && cp -r "$ROOT/etc/ssl" "$OUT/etc/"; fi
+          for f in pdftoppm.exe pdfinfo.exe poppler.dll freetype.dll zlib.dll libpng16.dll jpeg8.dll openjp2.dll lcms2.dll tiff.dll \
+                   deflate.dll Lerc.dll liblzma.dll zstd.dll libcurl.dll libssh2.dll libcrypto-3-x64.dll psl-5.dll \
+                   icudt78.dll icuuc78.dll msvcp140.dll vcruntime140.dll vcruntime140_1.dll \
+                   api-ms-win-crt-convert-l1-1-0.dll api-ms-win-crt-environment-l1-1-0.dll api-ms-win-crt-filesystem-l1-1-0.dll \
+                   api-ms-win-crt-heap-l1-1-0.dll api-ms-win-crt-locale-l1-1-0.dll api-ms-win-crt-math-l1-1-0.dll \
+                   api-ms-win-crt-runtime-l1-1-0.dll api-ms-win-crt-stdio-l1-1-0.dll api-ms-win-crt-string-l1-1-0.dll \
+                   api-ms-win-crt-time-l1-1-0.dll api-ms-win-crt-utility-l1-1-0.dll; do
+              cp "$PB/$f" "$OUT/poppler/bin/"
+          done
+          printf "Poppler (pdftoppm, pdfinfo) — GPL, https://poppler.freedesktop.org/\r\nWindows build: https://github.com/oschwartz10612/poppler-windows\r\n" > "$OUT/poppler/README.txt"
+          printf "@echo off\r\nstart \"\" \"%%~dp0bin\\\\ferromix.exe\"\r\n" > "$OUT/FerroMix.cmd"
+          cp assets/check-launch.ps1 "$OUT/check-launch.ps1"
+          printf "@echo off\r\nchcp 65001 >nul\r\npowershell -NoProfile -ExecutionPolicy Bypass -File \"%%~dp0check-launch.ps1\" %%*\r\necho.\r\npause\r\n" > "$OUT/FerroMix-check.cmd"
+          cp assets/installer.nsi assets/ferromix.ico dist/
+          (cd dist && zip -qr9 FerroMix-windows-x64.zip FerroMix)
+
+      - name: Launch check
+        continue-on-error: true
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File dist\FerroMix\check-launch.ps1 -Quick -Timeout 40
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: launch-log
+          path: ~/AppData/Local/FerroMix/logs/
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress | Out-Null
+          Push-Location dist
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" -V2 "-DVERSION=$env:VERSION" -DSRCDIR=FerroMix "-DOUTFILE=FerroMix-$env:VERSION-Setup-x64.exe" installer.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
+          Remove-Item installer.nsi, ferromix.ico
+          Pop-Location
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FerroMix-${{ env.VERSION }}-windows
+          path: |
+            dist/FerroMix-*-Setup-x64.exe
+            dist/FerroMix-windows-x64.zip
+
+      - name: Attach to release
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/FerroMix-$env:VERSION-Setup-x64.exe dist/FerroMix-windows-x64.zip --clobber
