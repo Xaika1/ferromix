@@ -114,7 +114,7 @@ APK собирается автоматически в GitHub Actions (`.github/
 Установщик и портативный архив собираются автоматически (`.github/workflows/windows.yml`) на `windows-latest`:
 
 - при каждом push в `master` — результат в артефакте `FerroMix-<версия>-windows` на странице запуска во вкладке [Actions](https://github.com/Xaika1/ferromix/actions/workflows/windows.yml);
-- при публикации релиза — `FerroMix-<версия>-Setup-x64.exe` и `FerroMix-windows-x64.zip` прикрепляются к релизу;
+- при публикации релиза — `FerroMix-<версия>-Setup-x64.exe` и `FerroMix-<версия>-windows-x64.zip` прикрепляются к релизу;
 - вручную — кнопка «Run workflow» там же.
 
 Сборка сама скачивает GStreamer для Windows (MinGW, версия в `GST_VERSION`, проверяется SHA256) и Poppler из [poppler-windows](https://github.com/oschwartz10612/poppler-windows/releases), компилирует FerroMix под `x86_64-pc-windows-gnu`, собирает установщик NSIS и выполняет пробный запуск `check-launch.ps1 -Quick` — его журнал сохраняется в артефакте `launch-log` (у сервера сборки нет видеокарты, поэтому этот шаг ошибку сборки не вызывает).

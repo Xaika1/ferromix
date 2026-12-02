@@ -114,7 +114,7 @@ jobs:
           cp assets/check-launch.ps1 "$OUT/check-launch.ps1"
           printf "@echo off\r\nchcp 65001 >nul\r\npowershell -NoProfile -ExecutionPolicy Bypass -File \"%%~dp0check-launch.ps1\" %%*\r\necho.\r\npause\r\n" > "$OUT/FerroMix-check.cmd"
           cp assets/installer.nsi assets/ferromix.ico dist/
-          (cd dist && zip -qr9 FerroMix-windows-x64.zip FerroMix)
+          (cd dist && zip -qr9 "FerroMix-$VERSION-windows-x64.zip" FerroMix)
 
       - name: Launch check
         continue-on-error: true
@@ -142,11 +142,11 @@ jobs:
           name: FerroMix-${{ env.VERSION }}-windows
           path: |
             dist/FerroMix-*-Setup-x64.exe
-            dist/FerroMix-windows-x64.zip
+            dist/FerroMix-*-windows-x64.zip
 
       - name: Attach to release
         if: github.event_name == 'release'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dist/FerroMix-$env:VERSION-Setup-x64.exe dist/FerroMix-windows-x64.zip --clobber
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/FerroMix-$env:VERSION-Setup-x64.exe dist/FerroMix-$env:VERSION-windows-x64.zip --clobber
