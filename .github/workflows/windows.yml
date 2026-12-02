@@ -77,6 +77,7 @@ jobs:
           ROOT="$(cygpath -u "$GST_ROOT")"
           export PKG_CONFIG_PATH="$ROOT/lib/pkgconfig"
           export PKG_CONFIG="$(command -v pkgconf)"
+          export RUSTFLAGS="-C link-self-contained=no"
           pkgconf --modversion gstreamer-1.0
           cargo build --release --target x86_64-pc-windows-gnu
 

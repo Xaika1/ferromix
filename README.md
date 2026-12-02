@@ -61,7 +61,8 @@ APK собирается автоматически в GitHub Actions (`.github/
 4. Презентации: Poppler (`pdftoppm`, `pdfinfo`) для PDF, Microsoft PowerPoint (Windows) и LibreOffice для PowerPoint/ODP, браузер для сайтов.
 5. Файл настроек `settings.json` (ключи трансляций заменяются на `***`).
 6. Запуск FerroMix с подробными логами (`GST_DEBUG=2`, `RUST_BACKTRACE=1`) и ожидание ответа веб-API (до 30 с).
-7. После закрытия программы — код выхода и полный вывод программы.
+7. После закрытия программы — код выхода с расшифровкой (например, `0xC0000135` — не найдена DLL, `0xC0000005` — ошибка доступа к памяти, часто видеодрайвер) и полный вывод программы.
+8. Windows: записи «Ошибка приложения» о `ferromix.exe` из журнала событий — в них указан модуль, на котором произошло падение (например, `ig9icd64.dll` — драйвер Intel).
 
 ### Windows
 
@@ -93,7 +94,8 @@ APK собирается автоматически в GitHub Actions (`.github/
 |---|---|---|
 | `РЕЗУЛЬТАТ / ERGEBNIS: OK` | программа запустилась, веб-API отвечает | всё в порядке; если проблема в конкретной функции — смотрите раздел «Вывод программы» |
 | `процесс работает, но веб-API не ответил` | окно открылось, но API выключен или все порты 8088–8097 заняты | включить «Веб-API» в Einstellungen → Optionen или освободить порт |
-| `FAIL — процесс завершился при запуске` | программа упала сразу | смотреть последние строки «Вывод программы», код выхода; в Linux — `coredumpctl info` |
+| `FAIL — процесс завершился при запуске` | программа упала сразу | смотреть код выхода, раздел «Журнал событий Windows» (имя сбойного модуля) и последние строки «Вывод программы»; в Linux — `coredumpctl info` |
+| пустой «Вывод программы» и сбойный модуль — DLL видеодрайвера | окно не создаётся из-за драйвера | обновить видеодрайвер (для Intel — Intel Driver & Support Assistant или Центр обновления Windows) |
 | `[--]` у элемента GStreamer | не хватает плагина | Windows: переустановить FerroMix (GStreamer входит в сборку); Linux: `sudo pacman -S gst-plugins-good gst-plugins-bad gst-plugins-ugly gst-libav` |
 | `[--] pdftoppm` | PDF-презентации не будут работать | Windows: переустановить FerroMix (Poppler входит в сборку); Linux: `sudo pacman -S poppler` |
 | `[--] Microsoft PowerPoint` и `[--] LibreOffice` | не откроются PowerPoint/ODP | установить Microsoft PowerPoint или LibreOffice, либо сохранить презентацию в PDF |
@@ -107,7 +109,17 @@ APK собирается автоматически в GitHub Actions (`.github/
 `http://localhost:8088/api/?Function=...` — функции в стиле vMix (Cut, Fade, AddInput, StartRecording и др.), веб-пульт на `http://localhost:8088/`.
 
 Запросы с других устройств требуют PIN: параметр `pin=` или заголовок `X-FerroMix-Pin`. Без PIN доступны `/api/info` и страница веб-пульта. Дополнительно: `/api/json` (состояние), `/api/frame?src=program|preview&w=480` и `/api/thumb?input=N` (JPEG-кадры), поиск в сети — UDP-порт 53588 (`FERROMIX_DISCOVER`).
-## Сборка под Windows (кросс-компиляция в Docker на Linux)
+## Сборка под Windows в GitHub Actions
+
+Установщик и портативный архив собираются автоматически (`.github/workflows/windows.yml`) на `windows-latest`:
+
+- при каждом push в `master` — результат в артефакте `FerroMix-<версия>-windows` на странице запуска во вкладке [Actions](https://github.com/Xaika1/ferromix/actions/workflows/windows.yml);
+- при публикации релиза — `FerroMix-<версия>-Setup-x64.exe` и `FerroMix-windows-x64.zip` прикрепляются к релизу;
+- вручную — кнопка «Run workflow» там же.
+
+Сборка сама скачивает GStreamer для Windows (MinGW, версия в `GST_VERSION`, проверяется SHA256) и Poppler из [poppler-windows](https://github.com/oschwartz10612/poppler-windows/releases), компилирует FerroMix под `x86_64-pc-windows-gnu`, собирает установщик NSIS и выполняет пробный запуск `check-launch.ps1 -Quick` — его журнал сохраняется в артефакте `launch-log` (у сервера сборки нет видеокарты, поэтому этот шаг ошибку сборки не вызывает).
+
+## Сборка под Windows локально (кросс-компиляция в Docker на Linux)
 
 ```
 ./build-windows.sh gstreamer-1.0-mingw-x86_64-1.28.8.exe
