@@ -59,4 +59,18 @@
     <string name="snapshot">📷 Снимок</string>
     <string name="overlays_off">Оверлеи выкл.</string>
     <string name="output_status">Подключено к %1$s · язык %2$s · входов: %3$d</string>
+    <string name="update_check">Проверить обновления</string>
+    <string name="update_auto">Проверять обновления автоматически</string>
+    <string name="update_title">Доступно обновление</string>
+    <string name="update_message">Доступна версия FerroMix Remote %1$s (установлена %2$s). Скачать и установить?</string>
+    <string name="update_now">Обновить</string>
+    <string name="update_whats_new">Что нового</string>
+    <string name="update_skip">Пропустить эту версию</string>
+    <string name="update_downloading">Загрузка FerroMix Remote %1$s…</string>
+    <string name="update_latest">Установлена последняя версия (%1$s)</string>
+    <string name="update_failed">Не удалось обновить: %1$s</string>
+    <string name="update_bad_size">Размер файла не совпадает</string>
+    <string name="update_bad_hash">Контрольная сумма не совпадает</string>
+    <string name="update_allow_sources">Разрешите FerroMix Remote устанавливать приложения в настройках, затем снова нажмите «Обновить».</string>
+    <string name="update_open_settings">Открыть настройки</string>
 </resources>

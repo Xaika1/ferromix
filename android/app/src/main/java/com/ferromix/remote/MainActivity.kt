@@ -62,8 +62,16 @@ class MainActivity : AppCompatActivity() {
         serverName = intent.getStringExtra("name") ?: prefs.name
         b.toolbar.title = serverName
         b.toolbar.subtitle = "${api.host}:${api.port}"
+        b.toolbar.menu.findItem(R.id.autoUpdate)?.isChecked = prefs.autoUpdate
         b.toolbar.setOnMenuItemClickListener {
-            if (it.itemId == R.id.disconnect) finish()
+            when (it.itemId) {
+                R.id.disconnect -> finish()
+                R.id.checkUpdate -> Updater.check(this, true)
+                R.id.autoUpdate -> {
+                    prefs.autoUpdate = !prefs.autoUpdate
+                    it.isChecked = prefs.autoUpdate
+                }
+            }
             true
         }
         b.nav.setOnItemSelectedListener {

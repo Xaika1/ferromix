@@ -58,6 +58,7 @@ class ConnectActivity : AppCompatActivity() {
         }
         intent?.data?.let { handleQr(it.toString()) }
         search()
+        Updater.check(this, false)
     }
 
     override fun onNewIntent(intent: Intent) {

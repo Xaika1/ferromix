@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item android:id="@+id/checkUpdate" android:title="@string/update_check" app:showAsAction="never" />
+    <item android:id="@+id/autoUpdate" android:title="@string/update_auto" android:checkable="true" app:showAsAction="never" />
     <item android:id="@+id/disconnect" android:title="@string/disconnect" app:showAsAction="never" />
 </menu>

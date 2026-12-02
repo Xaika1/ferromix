@@ -25,6 +25,18 @@ class Prefs(context: Context) {
         get() = p.getBoolean("volumeKeys", true)
         set(v) = p.edit().putBoolean("volumeKeys", v).apply()
 
+    var autoUpdate: Boolean
+        get() = p.getBoolean("autoUpdate", true)
+        set(v) = p.edit().putBoolean("autoUpdate", v).apply()
+
+    var lastUpdateCheck: Long
+        get() = p.getLong("lastUpdateCheck", 0)
+        set(v) = p.edit().putLong("lastUpdateCheck", v).apply()
+
+    var skippedVersion: String
+        get() = p.getString("skippedVersion", "") ?: ""
+        set(v) = p.edit().putString("skippedVersion", v).apply()
+
     var keepScreenOn: Boolean
         get() = p.getBoolean("keepScreenOn", true)
         set(v) = p.edit().putBoolean("keepScreenOn", v).apply()

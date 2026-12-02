@@ -59,4 +59,18 @@
     <string name="snapshot">📷 Standbild</string>
     <string name="overlays_off">Overlays aus</string>
     <string name="output_status">Verbunden mit %1$s · Sprache %2$s · %3$d Eingänge</string>
+    <string name="update_check">Nach Updates suchen</string>
+    <string name="update_auto">Automatisch nach Updates suchen</string>
+    <string name="update_title">Update verfügbar</string>
+    <string name="update_message">FerroMix Remote %1$s ist verfügbar (installiert: %2$s). Jetzt herunterladen und installieren?</string>
+    <string name="update_now">Aktualisieren</string>
+    <string name="update_whats_new">Was ist neu</string>
+    <string name="update_skip">Diese Version überspringen</string>
+    <string name="update_downloading">FerroMix Remote %1$s wird heruntergeladen…</string>
+    <string name="update_latest">Sie verwenden die neueste Version (%1$s)</string>
+    <string name="update_failed">Update fehlgeschlagen: %1$s</string>
+    <string name="update_bad_size">Dateigröße stimmt nicht</string>
+    <string name="update_bad_hash">Prüfsumme stimmt nicht</string>
+    <string name="update_allow_sources">Erlauben Sie FerroMix Remote in den Einstellungen, Apps zu installieren, und tippen Sie danach erneut auf „Aktualisieren“.</string>
+    <string name="update_open_settings">Einstellungen öffnen</string>
 </resources>
