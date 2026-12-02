@@ -190,7 +190,11 @@ try {
         Say (L 'keine Einträge zu ferromix.exe' 'no entries for ferromix.exe' 'записей о ferromix.exe нет')
     }
 } catch {
-    Say "$(L 'nicht verfügbar' 'unavailable' 'недоступен'): $_"
+    if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') {
+        Say (L 'keine Einträge zu ferromix.exe' 'no entries for ferromix.exe' 'записей о ferromix.exe нет')
+    } else {
+        Say "$(L 'nicht verfügbar' 'unavailable' 'недоступен'): $_"
+    }
 }
 
 Section (L 'Programmausgabe' 'Program output' 'Вывод программы')
