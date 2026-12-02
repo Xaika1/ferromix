@@ -67,6 +67,8 @@ fi
 printf "@echo off\r\nstart \"\" \"%%~dp0bin\\\\ferromix.exe\"\r\n" > "$OUT/FerroMix.cmd"
 cp /work/proj/assets/check-launch.ps1 "$OUT/check-launch.ps1"
 printf "@echo off\r\nchcp 65001 >nul\r\npowershell -NoProfile -ExecutionPolicy Bypass -File \"%%~dp0check-launch.ps1\" %%*\r\necho.\r\npause\r\n" > "$OUT/FerroMix-check.cmd"
+cp /work/proj/assets/install-deps.cmd "$OUT/FerroMix-install-deps.cmd"
+cp /work/proj/assets/install-deps.cmd /work/dist/FerroMix-install-deps.cmd
 cd /work/dist && rm -f FerroMix-windows-x64.zip && zip -qr9 FerroMix-windows-x64.zip FerroMix
 cp /work/proj/assets/installer.nsi /work/proj/assets/ferromix.ico /work/dist/
 makensis -V2 -DVERSION="$VERSION" -DSRCDIR=FerroMix -DOUTFILE="FerroMix-$VERSION-Setup-x64.exe" installer.nsi

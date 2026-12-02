@@ -9,6 +9,11 @@ on:
       - "*.md"
       - "*.docx"
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Attach the build to this existing release (e.g. v0.3.1), empty = artifact only"
+        required: false
+        default: ""
   release:
     types: [published]
 
@@ -113,6 +118,8 @@ jobs:
           printf "@echo off\r\nstart \"\" \"%%~dp0bin\\\\ferromix.exe\"\r\n" > "$OUT/FerroMix.cmd"
           cp assets/check-launch.ps1 "$OUT/check-launch.ps1"
           printf "@echo off\r\nchcp 65001 >nul\r\npowershell -NoProfile -ExecutionPolicy Bypass -File \"%%~dp0check-launch.ps1\" %%*\r\necho.\r\npause\r\n" > "$OUT/FerroMix-check.cmd"
+          cp assets/install-deps.cmd "$OUT/FerroMix-install-deps.cmd"
+          cp assets/install-deps.cmd dist/FerroMix-install-deps.cmd
           cp assets/installer.nsi assets/ferromix.ico dist/
           (cd dist && zip -qr9 "FerroMix-$VERSION-windows-x64.zip" FerroMix)
 
@@ -120,6 +127,11 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File dist\FerroMix\check-launch.ps1 -Quick -Timeout 40
+
+      - name: Components check
+        continue-on-error: true
+        shell: cmd
+        run: dist\FerroMix\FerroMix-install-deps.cmd -CheckOnly < NUL
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -143,10 +155,12 @@ jobs:
           path: |
             dist/FerroMix-*-Setup-x64.exe
             dist/FerroMix-*-windows-x64.zip
+            dist/FerroMix-install-deps.cmd
 
       - name: Attach to release
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' || inputs.release_tag != ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dist/FerroMix-$env:VERSION-Setup-x64.exe dist/FerroMix-$env:VERSION-windows-x64.zip --clobber
+          TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        run: gh release upload "$env:TAG" dist/FerroMix-$env:VERSION-Setup-x64.exe dist/FerroMix-$env:VERSION-windows-x64.zip dist/FerroMix-install-deps.cmd --clobber
