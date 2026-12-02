@@ -56,6 +56,52 @@ try {
     Say "$(L 'Systeminformationen nicht verfügbar' 'System information unavailable' 'Сведения о системе недоступны'): $_"
 }
 
+Section (L 'Windows-Updates' 'Windows updates' 'Обновления Windows')
+$updateRecent = $false
+$rebootPending = $false
+try {
+    $hot = Get-HotFix -ErrorAction Stop | Where-Object { $_.InstalledOn } | Sort-Object InstalledOn -Descending | Select-Object -First 5
+    foreach ($h in $hot) {
+        Say "  $($h.InstalledOn.ToString('yyyy-MM-dd'))  $($h.HotFixID)  $($h.Description)"
+    }
+    if ($hot) {
+        $days = [int]((Get-Date) - $hot[0].InstalledOn).TotalDays
+        Say "$(L 'Letztes Update vor' 'Last update' 'Последнее обновление') $days $(L 'Tagen' 'days ago' 'дн. назад')"
+        if ($days -le 3) { $updateRecent = $true }
+    }
+} catch {
+    Say "$(L 'Liste der Updates nicht verfügbar' 'Update list unavailable' 'Список обновлений недоступен'): $_"
+}
+try {
+    $wu = Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-WindowsUpdateClient'; StartTime = (Get-Date).AddDays(-7) } -ErrorAction Stop |
+        Where-Object { $_.Id -in 19, 20 } | Select-Object -First 8
+    foreach ($e in $wu) {
+        $state = if ($e.Id -eq 19) { L 'installiert' 'installed' 'установлено' } else { L 'FEHLER' 'FAILED' 'ОШИБКА' }
+        $name = [regex]::Match($e.Message, '(?:: |«|")([^«"]*?(KB\d+)[^»"]*)').Groups[1].Value
+        if (-not $name) { $name = ($e.Message -split "`n")[0] }
+        Say "  [$($e.TimeCreated.ToString('yyyy-MM-dd HH:mm'))] $state  $($name.Trim())"
+        if ($e.Id -eq 19 -and $e.TimeCreated -gt (Get-Date).AddDays(-3)) { $updateRecent = $true }
+    }
+} catch {
+    if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') {
+        Say "$(L 'Update-Protokoll nicht verfügbar' 'Update log unavailable' 'Журнал обновлений недоступен'): $_"
+    }
+}
+$rebootKeys = @(
+    'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired',
+    'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'
+)
+foreach ($k in $rebootKeys) { if (Test-Path $k) { $rebootPending = $true } }
+try {
+    $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
+    Say "$(L 'Letzter Neustart' 'Last restart' 'Последняя перезагрузка'): $($boot.ToString('yyyy-MM-dd HH:mm'))"
+} catch {}
+Check (L 'Kein Neustart nach Update ausstehend' 'No restart pending after update' 'Перезагрузка после обновления не требуется') (-not $rebootPending) (L 'Windows wartet auf einen Neustart — bitte PC neu starten' 'Windows is waiting for a restart — please restart the PC' 'Windows ждёт перезагрузки — перезагрузите ПК')
+$wuService = Get-Service -Name wuauserv -ErrorAction SilentlyContinue
+$installer = Get-Process -Name TiWorker, TrustedInstaller, MoUsoCoreWorker -ErrorAction SilentlyContinue
+Check (L 'Keine Update-Installation läuft gerade' 'No update installation running right now' 'Сейчас обновления не устанавливаются') (-not $installer) (L 'Windows installiert gerade Updates — warten und neu starten' 'Windows is installing updates — wait and restart' 'Windows сейчас ставит обновления — дождитесь и перезагрузите ПК')
+if ($wuService) { Say "wuauserv: $($wuService.Status)" }
+
 Section (L 'Programmdateien' 'Program files' 'Файлы программы')
 $plugins = Join-Path $root 'lib\gstreamer-1.0'
 function FindDll([string]$dir, [string]$name) {
@@ -172,6 +218,9 @@ if ($null -eq $code) {
         '0x00000065' = (L 'Rust-Panik' 'Rust panic' 'паника Rust')
     }
     if ($known.ContainsKey($hex)) { Say "  -> $($known[$hex])" }
+    if ($code -ne 0 -and ($rebootPending -or $updateRecent)) {
+        Say "  -> $(L 'Kürzlich wurde ein Windows-Update installiert oder ein Neustart steht aus. Bitte PC neu starten, Windows Update bis zum Ende laufen lassen und den Grafiktreiber prüfen, dann erneut testen.' 'A Windows update was installed recently or a restart is pending. Restart the PC, let Windows Update finish and check the graphics driver, then test again.' 'Недавно ставилось обновление Windows или ждёт перезагрузка. Перезагрузите ПК, дайте Windows Update закончить, проверьте видеодрайвер и повторите проверку.')"
+    }
 }
 
 Section (L 'Windows-Ereignisprotokoll' 'Windows event log' 'Журнал событий Windows')
