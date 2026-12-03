@@ -109,7 +109,7 @@ fn fetch_latest() -> Result<Release, String> {
         .map_err(|e| format!("curl: {e}"))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        return Err(if err.is_empty() { tr("нет связи с GitHub", "keine Verbindung zu GitHub", "no connection to GitHub").into() } else { err });
+        return Err(if err.is_empty() { tr("нет связи с GitHub", "no connection to GitHub").into() } else { err });
     }
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())?;
     let tag = v["tag_name"].as_str().unwrap_or_default();
@@ -129,7 +129,7 @@ fn fetch_latest() -> Result<Release, String> {
         }
     }
     if r.version.is_empty() {
-        return Err(tr("в ответе GitHub нет версии", "GitHub-Antwort enthält keine Version", "GitHub response has no version").into());
+        return Err(tr("в ответе GitHub нет версии", "GitHub response has no version").into());
     }
     Ok(r)
 }
@@ -185,7 +185,7 @@ fn sha256_file(path: &std::path::Path) -> Option<String> {
 
 fn download(r: &Release) -> Result<PathBuf, String> {
     if r.setup_url.is_empty() {
-        return Err(tr("в релизе нет установщика", "Release enthält keinen Installer", "release has no installer").into());
+        return Err(tr("в релизе нет установщика", "release has no installer").into());
     }
     let dir = std::env::temp_dir().join("FerroMix-update");
     let _ = std::fs::create_dir_all(&dir);
@@ -203,11 +203,11 @@ fn download(r: &Release) -> Result<PathBuf, String> {
     let size = std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0);
     if r.setup_size > 0 && size != r.setup_size {
         let _ = std::fs::remove_file(&file);
-        return Err(trf!("размер файла {size} вместо {}", "Dateigröße {size} statt {}", "file size {size} instead of {}", r.setup_size));
+        return Err(trf!("размер файла {size} вместо {}", "file size {size} instead of {}", r.setup_size));
     }
     if !r.setup_sha256.is_empty() && sha256_file(&file).as_deref() != Some(r.setup_sha256.as_str()) {
         let _ = std::fs::remove_file(&file);
-        return Err(tr("контрольная сумма не совпадает", "Prüfsumme stimmt nicht", "checksum mismatch").into());
+        return Err(tr("контрольная сумма не совпадает", "checksum mismatch").into());
     }
     Ok(file)
 }

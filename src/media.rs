@@ -250,7 +250,7 @@ fn spawn_bus(pipeline: gst::Pipeline, rt: Arc<InputRuntime>) {
 
 fn finish(pipeline: gst::Pipeline, rt: &Arc<InputRuntime>, state: gst::State) -> Result<()> {
     hook_sinks(pipeline.upcast_ref::<gst::Bin>(), rt);
-    pipeline.set_state(state).context(tr("не удалось запустить источник", "Quelle konnte nicht gestartet werden", "could not start the source"))?;
+    pipeline.set_state(state).context(tr("не удалось запустить источник", "could not start the source"))?;
     rt.playing.store(state == gst::State::Playing, Ordering::SeqCst);
     *rt.pipeline.lock() = Some(pipeline.clone());
     spawn_bus(pipeline, rt.clone());
@@ -261,7 +261,7 @@ fn launch(desc: &str) -> Result<gst::Pipeline> {
     gst::parse::launch(desc)
         .with_context(|| format!("GStreamer: {desc}"))?
         .downcast::<gst::Pipeline>()
-        .map_err(|_| anyhow!("{}", trf!("ожидался pipeline", "Pipeline erwartet", "pipeline expected")))
+        .map_err(|_| anyhow!("{}", trf!("ожидался pipeline", "pipeline expected")))
 }
 
 fn uri_for(path: &str) -> Result<String> {
@@ -282,7 +282,7 @@ fn start_uri(uri: &str, rt: &Arc<InputRuntime>, live: bool) -> Result<()> {
 }
 
 pub fn load_image(path: &str) -> Result<Frame> {
-    let img = image::open(path).with_context(|| trf!("не удалось открыть {path}", "{path} konnte nicht geöffnet werden", "could not open {path}"))?.to_rgba8();
+    let img = image::open(path).with_context(|| trf!("не удалось открыть {path}", "could not open {path}"))?.to_rgba8();
     let (w, h) = img.dimensions();
     Ok(Frame::new(w, h, img.into_raw()))
 }
@@ -311,13 +311,13 @@ pub fn start_input(cfg: &InputConfig, rt: &Arc<InputRuntime>, out_w: u32, out_h:
             finish(launch(&d)?, rt, gst::State::Playing)
         }
         InputKind::Camera { device, caps } => {
-            let dev = find_device(device, "Video/Source").ok_or_else(|| anyhow!("{}", trf!("камера «{device}» не найдена", "Kamera „{device}“ nicht gefunden", "camera “{device}” not found")))?;
+            let dev = find_device(device, "Video/Source").ok_or_else(|| anyhow!("{}", trf!("камера «{device}» не найдена", "camera “{device}” not found")))?;
             let v4l2_path = dev.properties().and_then(|p| p.get::<String>("api.v4l2.path").ok());
             let src = match v4l2_path {
                 Some(path) if gst::ElementFactory::find("v4l2src").is_some() => {
                     gst::ElementFactory::make("v4l2src").property("device", path).build()?
                 }
-                _ => dev.create_element(None).context(tr("не удалось открыть камеру", "Kamera konnte nicht geöffnet werden", "could not open the camera"))?,
+                _ => dev.create_element(None).context(tr("не удалось открыть камеру", "could not open the camera"))?,
             };
             let pipeline = gst::Pipeline::new();
             let filter = gst::ElementFactory::make("capsfilter").build()?;
@@ -332,8 +332,8 @@ pub fn start_input(cfg: &InputConfig, rt: &Arc<InputRuntime>, out_w: u32, out_h:
             finish(pipeline, rt, gst::State::Playing)
         }
         InputKind::AudioDevice { device } => {
-            let dev = find_device(device, "Audio/Source").ok_or_else(|| anyhow!("{}", trf!("устройство «{device}» не найдено", "Gerät „{device}“ nicht gefunden", "device “{device}” not found")))?;
-            let src = dev.create_element(None).context(tr("не удалось открыть аудиоустройство", "Audiogerät konnte nicht geöffnet werden", "could not open the audio device"))?;
+            let dev = find_device(device, "Audio/Source").ok_or_else(|| anyhow!("{}", trf!("устройство «{device}» не найдено", "device “{device}” not found")))?;
+            let src = dev.create_element(None).context(tr("не удалось открыть аудиоустройство", "could not open the audio device"))?;
             let pipeline = gst::Pipeline::new();
             let bin = gst::parse::bin_from_description(&format!("queue ! {}", audio_tail(false)), true)?;
             pipeline.add(&src)?;
@@ -379,7 +379,7 @@ fn start_screen(_monitor: u32, rt: &Arc<InputRuntime>, fps: u32) -> Result<()> {
     let rt = rt.clone();
     std::thread::spawn(move || {
         if let Err(e) = pollster::block_on(portal_capture(&rt)) {
-            *rt.error.lock() = Some(trf!("Захват экрана: {e}", "Bildschirmaufnahme: {e}", "Screen capture: {e}"));
+            *rt.error.lock() = Some(trf!("Захват экрана: {e}", "Screen capture: {e}"));
         }
     });
     Ok(())
@@ -408,7 +408,7 @@ async fn portal_capture(rt: &Arc<InputRuntime>) -> Result<()> {
         .streams()
         .first()
         .map(|s| s.pipe_wire_node_id())
-        .ok_or_else(|| anyhow!("{}", trf!("источник не выбран", "keine Quelle ausgewählt", "no source selected")))?;
+        .ok_or_else(|| anyhow!("{}", trf!("источник не выбран", "no source selected")))?;
     let fd = proxy.open_pipe_wire_remote(&session, Default::default()).await?;
     let d = format!(
         "pipewiresrc fd={} path={node} do-timestamp=true keepalive-time=1000 always-copy=true ! videoconvert ! {}",

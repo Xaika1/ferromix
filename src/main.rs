@@ -8,7 +8,9 @@ mod api;
 mod app;
 mod audio;
 mod compositor;
+mod crashlog;
 mod dialogs;
+mod gpu;
 mod input;
 mod media;
 mod mixer;
@@ -54,11 +56,18 @@ fn use_bundled_gstreamer() {
 }
 
 fn main() -> eframe::Result {
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|a| a == "--gpu-info") {
+        std::process::exit(gpu::run_info(args.get(i + 1).map(String::as_str)));
+    }
+    i18n::set(preset::load_settings().language);
+    crashlog::init_gui();
     #[cfg(windows)]
     use_bundled_gstreamer();
-    i18n::set(preset::load_settings().language);
     if let Err(e) = gstreamer::init() {
-        eprintln!("{}", trf!("Не удалось инициализировать GStreamer: {e}", "GStreamer konnte nicht initialisiert werden: {e}", "Could not initialise GStreamer: {e}"));
+        let m = trf!("Не удалось инициализировать GStreamer: {e}", "Could not initialise GStreamer: {e}");
+        eprintln!("{m}");
+        crashlog::write(&m);
     }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -66,7 +75,13 @@ fn main() -> eframe::Result {
             .with_app_id("ferromix")
             .with_inner_size([1600.0, 920.0])
             .with_min_inner_size([1100.0, 650.0]),
+        wgpu_options: gpu::configuration(),
         ..Default::default()
     };
-    eframe::run_native("FerroMix", options, Box::new(|cc| Ok(Box::new(app::App::new(cc)))))
+    let r = eframe::run_native("FerroMix", options, Box::new(|cc| Ok(Box::new(app::App::new(cc)))));
+    if let Err(e) = &r {
+        crashlog::write(&trf!("Не удалось открыть окно программы: {e}", "Could not open the program window: {e}"));
+    }
+    crashlog::finish();
+    r
 }

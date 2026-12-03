@@ -42,7 +42,7 @@
     <string name="audio_on">Включить звук</string>
     <string name="audio_off">Выключить звук</string>
     <string name="control_presentation">Управлять презентацией</string>
-    <string name="no_presentations">В FerroMix нет презентаций. Добавьте там вход «Präsentation» или «PowerPoint».</string>
+    <string name="no_presentations">В FerroMix нет презентаций. Добавьте там вход «Презентация» или «PowerPoint».</string>
     <string name="slide_counter">%1$d / %2$d</string>
     <string name="on_air">В эфир</string>
     <string name="state_on_air">● В ЭФИРЕ</string>

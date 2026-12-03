@@ -137,8 +137,8 @@ fn state_json(s: &Studio) -> String {
 
 fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), String> {
     let input = || -> Result<u32, String> {
-        let key = q.get("input").ok_or(tr("Не указан параметр Input", "Parameter Input fehlt", "Parameter Input is missing"))?;
-        s.resolve(key).ok_or_else(|| trf!("Вход «{key}» не найден", "Eingang „{key}“ nicht gefunden", "Input “{key}” not found"))
+        let key = q.get("input").ok_or(tr("Не указан параметр Input", "Parameter Input is missing"))?;
+        s.resolve(key).ok_or_else(|| trf!("Вход «{key}» не найден", "Input “{key}” not found"))
     };
     let target = || -> Option<u32> { q.get("input").and_then(|k| s.resolve(k)) };
     let value = q.get("value").cloned().unwrap_or_default();
@@ -167,9 +167,9 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
             s.overlays_off();
             return Ok(());
         }
-        let ch = rest.chars().next().and_then(|c| c.to_digit(10)).ok_or(tr("Неверный номер оверлея", "Ungültige Overlay-Nummer", "Invalid overlay number"))? as usize;
+        let ch = rest.chars().next().and_then(|c| c.to_digit(10)).ok_or(tr("Неверный номер оверлея", "Invalid overlay number"))? as usize;
         if !(1..=4).contains(&ch) {
-            return Err(tr("Номер оверлея 1..4", "Overlay-Nummer 1..4", "Overlay number 1..4").into());
+            return Err(tr("Номер оверлея 1..4", "Overlay number 1..4").into());
         }
         let ch = ch - 1;
         match &rest[1..] {
@@ -182,7 +182,7 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
                 s.overlay_in(ch, id);
             }
             "out" | "off" => s.overlay_out(ch),
-            _ => return Err(trf!("Неизвестная функция {f}", "Unbekannte Funktion {f}", "Unknown function {f}")),
+            _ => return Err(trf!("Неизвестная функция {f}", "Unknown function {f}")),
         }
         return Ok(());
     }
@@ -231,11 +231,11 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         "nextitem" | "previousitem" | "selectindex" | "lastitem" | "scrollup" | "scrolldown" | "setscroll" => {
             let id = match q.get("input") {
                 Some(_) => input()?,
-                None => s.slide_target().ok_or(tr("Нет входа-презентации в эфире или предпросмотре", "Keine Präsentation in Programm oder Vorschau", "No presentation in program or preview"))?,
+                None => s.slide_target().ok_or(tr("Нет входа-презентации в эфире или предпросмотре", "No presentation in program or preview"))?,
             };
-            let i = s.find(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden", "Input not found"))?;
+            let i = s.find(id).ok_or(tr("Вход не найден", "Input not found"))?;
             if !matches!(i.cfg.kind, InputKind::Presentation(_)) {
-                return Err(tr("Вход не является презентацией", "Eingang ist keine Präsentation", "Input is not a presentation").into());
+                return Err(tr("Вход не является презентацией", "Input is not a presentation").into());
             }
             let mut c = i.rt.slides.lock();
             match fl.as_str() {
@@ -256,7 +256,7 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         "nextplaylistentry" => s.playlist_next(),
         "play" | "pause" | "playpause" | "restart" | "loopon" | "loopoff" | "setposition" => {
             let id = input()?;
-            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden", "Input not found"))?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Input not found"))?;
             let rt = i.rt.clone();
             match fl.as_str() {
                 "play" => rt.play(),
@@ -279,7 +279,7 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         }
         "setvolume" | "audioon" | "audiooff" | "audio" | "setbalance" | "audioautoon" | "audioautooff" | "solo" => {
             let id = input()?;
-            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden", "Input not found"))?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Input not found"))?;
             match fl.as_str() {
                 "setvolume" => i.cfg.volume = (num(100.0) / 100.0).clamp(0.0, 1.0),
                 "audioon" => i.cfg.audio_on = true,
@@ -297,8 +297,8 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         "setheadphonesvolume" => s.master.phones_volume = (num(80.0) / 100.0).clamp(0.0, 1.0),
         "settext" | "startcountdown" | "stopcountdown" | "resetcountdown" | "setcountdown" => {
             let id = input()?;
-            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden", "Input not found"))?;
-            let InputKind::Title(spec) = &mut i.cfg.kind else { return Err(tr("Вход не является титром", "Eingang ist kein Titel", "Input is not a title").into()) };
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Input not found"))?;
+            let InputKind::Title(spec) = &mut i.cfg.kind else { return Err(tr("Вход не является титром", "Input is not a title").into()) };
             match fl.as_str() {
                 "settext" => spec.text = value.clone(),
                 "setcountdown" => spec.countdown_secs = num(300.0).max(0.0) as u32,
@@ -309,7 +309,7 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         }
         "setzoom" | "setpanx" | "setpany" | "setalpha" => {
             let id = input()?;
-            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden", "Input not found"))?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Input not found"))?;
             match fl.as_str() {
                 "setzoom" => i.cfg.pos.zoom = num(1.0).clamp(0.01, 5.0),
                 "setpanx" => i.cfg.pos.pan_x = num(0.0).clamp(-2.0, 2.0),
@@ -319,6 +319,14 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         }
         "addinput" => {
             let (t, arg) = value.split_once('|').unwrap_or((value.as_str(), ""));
+            if t.trim().eq_ignore_ascii_case("files") {
+                let paths: Vec<std::path::PathBuf> =
+                    arg.split('|').map(str::trim).filter(|x| !x.is_empty()).map(std::path::PathBuf::from).collect();
+                if s.add_paths(&paths) == 0 {
+                    return Err(tr("Ни один файл не добавлен", "No file was added").into());
+                }
+                return Ok(());
+            }
             let arg = arg.trim().to_string();
             let kind = match t.trim().to_lowercase().as_str() {
                 "video" => InputKind::Video { path: arg },
@@ -340,11 +348,11 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
                 "presentation" | "powerpoint" | "pdf" | "web" | "browser" | "slides" => {
                     let items: Vec<String> = arg.split('|').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
                     if items.is_empty() {
-                        return Err(tr("Value=Presentation|файл_или_адрес|…", "Value=Presentation|Datei_oder_Adresse|…", "Value=Presentation|file_or_address|…").into());
+                        return Err(tr("Value=Presentation|файл_или_адрес|…", "Value=Presentation|file_or_address|…").into());
                     }
                     InputKind::Presentation(crate::input::PresentSpec { items, ..Default::default() })
                 }
-                other => return Err(trf!("Неизвестный тип входа {other}", "Unbekannter Eingangstyp {other}", "Unknown input type {other}")),
+                other => return Err(trf!("Неизвестный тип входа {other}", "Unknown input type {other}")),
             };
             let name = q.get("title").cloned();
             s.add_input(kind, name);
@@ -355,10 +363,10 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         }
         "setlayer" | "setmultiviewoverlay" => {
             let id = input()?;
-            let (idx, key) = value.split_once(',').ok_or(tr("Value=номер_слоя,вход", "Value=Ebenennummer,Eingang", "Value=layer_number,input"))?;
-            let idx: usize = idx.trim().parse::<usize>().map_err(|_| tr("номер слоя", "Ebenennummer", "layer number"))?.max(1) - 1;
-            let other = s.resolve(key).ok_or(tr("Вход слоя не найден", "Eingang der Ebene nicht gefunden", "Layer input not found"))?;
-            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden", "Input not found"))?;
+            let (idx, key) = value.split_once(',').ok_or(tr("Value=номер_слоя,вход", "Value=layer_number,input"))?;
+            let idx: usize = idx.trim().parse::<usize>().map_err(|_| tr("номер слоя", "layer number"))?.max(1) - 1;
+            let other = s.resolve(key).ok_or(tr("Вход слоя не найден", "Layer input not found"))?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Input not found"))?;
             while i.cfg.layers.len() <= idx {
                 let n = i.cfg.layers.len() as f32;
                 i.cfg.layers.push(crate::input::Layer {
@@ -375,14 +383,14 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
             let id = input()?;
             let v: Vec<f32> = value.split(',').filter_map(|x| x.trim().parse().ok()).collect();
             if v.len() != 4 {
-                return Err(tr("Value=слева,сверху,справа,снизу (0..1)", "Value=links,oben,rechts,unten (0..1)", "Value=left,top,right,bottom (0..1)").into());
+                return Err(tr("Value=слева,сверху,справа,снизу (0..1)", "Value=left,top,right,bottom (0..1)").into());
             }
-            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden", "Input not found"))?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Input not found"))?;
             i.cfg.pos.crop = [v[0].clamp(0.0, 1.0), v[1].clamp(0.0, 1.0), v[2].clamp(0.0, 1.0), v[3].clamp(0.0, 1.0)];
         }
         "setbrightness" | "setcontrast" | "setsaturation" => {
             let id = input()?;
-            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden", "Input not found"))?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Input not found"))?;
             match fl.as_str() {
                 "setbrightness" => i.cfg.color.brightness = num(0.0).clamp(-1.0, 1.0),
                 "setcontrast" => i.cfg.color.contrast = num(1.0).clamp(0.0, 3.0),
@@ -391,7 +399,7 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         }
         "chromakeyon" | "chromakeyoff" | "setchromakeycolor" | "setchromakeytolerance" => {
             let id = input()?;
-            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Eingang nicht gefunden", "Input not found"))?;
+            let i = s.find_mut(id).ok_or(tr("Вход не найден", "Input not found"))?;
             match fl.as_str() {
                 "chromakeyon" => i.cfg.chroma.enabled = true,
                 "chromakeyoff" => i.cfg.chroma.enabled = false,
@@ -423,10 +431,10 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
             }
         }
         "setstreamurl" => {
-            let (n, url) = value.split_once(',').ok_or(tr("Value=номер,адрес", "Value=Nummer,Adresse", "Value=number,address"))?;
-            let n: usize = n.trim().parse::<usize>().map_err(|_| tr("номер направления 1..3", "Zielnummer 1..3", "destination number 1..3"))?;
+            let (n, url) = value.split_once(',').ok_or(tr("Value=номер,адрес", "Value=number,address"))?;
+            let n: usize = n.trim().parse::<usize>().map_err(|_| tr("номер направления 1..3", "destination number 1..3"))?;
             if !(1..=3).contains(&n) {
-                return Err(tr("номер направления 1..3", "Zielnummer 1..3", "destination number 1..3").into());
+                return Err(tr("номер направления 1..3", "destination number 1..3").into());
             }
             let d = &mut s.settings.streams[n - 1];
             d.url = url.trim().to_string();
@@ -450,7 +458,7 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
         "savepreset" | "openpreset" => {
             let path = std::path::PathBuf::from(value.trim());
             if value.trim().is_empty() {
-                return Err(tr("Value=путь к файлу .fmx", "Value=Pfad zur .fmx-Datei", "Value=path to the .fmx file").into());
+                return Err(tr("Value=путь к файлу .fmx", "Value=path to the .fmx file").into());
             }
             if fl == "savepreset" {
                 crate::preset::save_preset(&path, &s.to_preset()).map_err(|e| format!("{e:#}"))?;
@@ -467,7 +475,7 @@ fn call(s: &mut Studio, f: &str, q: &HashMap<String, String>) -> Result<(), Stri
                 i.cfg.name = value.clone();
             }
         }
-        _ => return Err(trf!("Неизвестная функция {f}", "Unbekannte Funktion {f}", "Unknown function {f}")),
+        _ => return Err(trf!("Неизвестная функция {f}", "Unknown function {f}")),
     }
     Ok(())
 }
@@ -537,6 +545,7 @@ fn info_json(s: &Studio, port: u16) -> String {
         "port": port,
         "pin": s.settings.remote_pin_enabled && !s.settings.remote_pin.is_empty(),
         "lang": crate::i18n::current().code(),
+        "gpu": crate::gpu::active(),
         "addresses": local_ips().iter().map(|i| i.to_string()).collect::<Vec<_>>(),
     })
     .to_string()
@@ -603,14 +612,14 @@ pub fn spawn(studio: Shared, views: SharedViews, port: u16) {
                 }
             }
             let Some((server, port)) = found else {
-                studio.lock().log(trf!("Веб-API: порты {port}…{} заняты", "Web-API: Ports {port}…{} sind belegt", "Web API: ports {port}…{} are in use", port.saturating_add(9)));
+                studio.lock().log(trf!("Веб-API: порты {port}…{} заняты", "Web API: ports {port}…{} are in use", port.saturating_add(9)));
                 return;
             };
             {
                 let mut s = studio.lock();
                 s.api_url = Some(format!("http://localhost:{port}/"));
                 s.api_port_actual = Some(port);
-                s.log(trf!("Веб-контроллер: http://localhost:{port}/", "Web-Controller: http://localhost:{port}/", "Web controller: http://localhost:{port}/"));
+                s.log(trf!("Веб-контроллер: http://localhost:{port}/", "Web controller: http://localhost:{port}/"));
             }
             spawn_discovery(studio.clone(), port);
             for req in server.incoming_requests() {
@@ -621,7 +630,7 @@ pub fn spawn(studio: Shared, views: SharedViews, port: u16) {
                 let open = matches!(path.as_str(), "" | "/index.html" | "/api/info");
                 let text = |s: String, ct: &'static str, code: u16| (s.into_bytes(), ct, code);
                 let (body, ctype, code): (Vec<u8>, &str, u16) = if !open && !authorized(&req, &q, &studio) {
-                    text(tr("Нужен PIN", "PIN erforderlich", "PIN required").to_string(), "text/plain; charset=utf-8", 401)
+                    text(tr("Нужен PIN", "PIN required").to_string(), "text/plain; charset=utf-8", 401)
                 } else {
                     match path.as_str() {
                         "" | "/index.html" => text(PAGE.to_string(), "text/html; charset=utf-8", 200),

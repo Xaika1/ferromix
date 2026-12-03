@@ -3,7 +3,7 @@ set -u
 
 usage() {
     cat <<'EOF'
-FerroMix — launch check with log / Startprüfung mit Protokoll / проверка запуска с журналом
+FerroMix — launch check with log / проверка запуска с журналом
 
   ./check-launch.sh              launch, check and keep running until the window is closed
   ./check-launch.sh --quick      launch, check and close right away (automated test)
@@ -28,8 +28,9 @@ while [ $# -gt 0 ]; do
 done
 
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}/ferromix/settings.json"
-LANGSEL="$(grep -oE '"language"[[:space:]]*:[[:space:]]*"[A-Za-z]+"' "$CFG" 2>/dev/null | grep -oE '(De|En|Ru)"$' | tr -d '"')"
-L() { case "${LANGSEL:-De}" in En) printf '%s' "$2" ;; Ru) printf '%s' "$3" ;; *) printf '%s' "$1" ;; esac; }
+LANGSEL="$(grep -oE '"language"[[:space:]]*:[[:space:]]*"[A-Za-z]+"' "$CFG" 2>/dev/null | grep -oE '(En|Ru)"$' | tr -d '"')"
+[ -z "$LANGSEL" ] && case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in ru*) LANGSEL=Ru ;; *) LANGSEL=En ;; esac
+L() { if [ "$LANGSEL" = Ru ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 
 TIMEOUT="${FERROMIX_CHECK_TIMEOUT:-30}"
 LOGDIR="${XDG_STATE_HOME:-$HOME/.local/state}/ferromix/logs"
@@ -52,30 +53,39 @@ if [ -z "$BIN" ]; then
 fi
 if [ -z "$BIN" ] && [ -f "$DIR/Cargo.toml" ]; then
     [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
-    say "$(L "FerroMix wird gebaut (cargo build --release)…" "Building FerroMix (cargo build --release)…" "Сборка FerroMix (cargo build --release)…")"
+    say "$(L "Building FerroMix (cargo build --release)…" "Сборка FerroMix (cargo build --release)…")"
     (cd "$DIR" && cargo build --release) 2>&1 | tee -a "$LOG"
     BIN="$DIR/target/release/ferromix"
 fi
 if [ -z "$BIN" ] || [ ! -x "$BIN" ]; then
-    say "$(L "FEHLER: FerroMix-Programmdatei nicht gefunden" "ERROR: FerroMix executable not found" "ОШИБКА: исполняемый файл FerroMix не найден")"
+    say "$(L "ERROR: FerroMix executable not found" "ОШИБКА: исполняемый файл FerroMix не найден")"
     exit 1
 fi
 
-section "FerroMix — $(L "Startprüfung" "launch check" "проверка запуска")  $(date '+%Y-%m-%d %H:%M:%S')"
-say "$(L "Datei:     " "File:      " "Файл:      ") $BIN"
-say "$(L "Geändert:  " "Modified:  " "Изменён:   ") $(date -r "$BIN" '+%Y-%m-%d %H:%M:%S')  ($(du -h "$BIN" | cut -f1))"
-[ -f "$DIR/Cargo.toml" ] && say "$(L "Version:   " "Version:   " "Версия:    ") $(sed -n 's/^version = "\(.*\)"/\1/p' "$DIR/Cargo.toml" | head -1)"
-[ -d "$DIR/.git" ] && say "$(L "Commit:    " "Commit:    " "Коммит:    ") $(git -C "$DIR" log -1 --format='%h %s' 2>/dev/null)"
+section "FerroMix — $(L "launch check" "проверка запуска")  $(date '+%Y-%m-%d %H:%M:%S')"
+say "$(L "File:      " "Файл:      ") $BIN"
+say "$(L "Modified:  " "Изменён:   ") $(date -r "$BIN" '+%Y-%m-%d %H:%M:%S')  ($(du -h "$BIN" | cut -f1))"
+[ -f "$DIR/Cargo.toml" ] && say "$(L "Version:   " "Версия:    ") $(sed -n 's/^version = "\(.*\)"/\1/p' "$DIR/Cargo.toml" | head -1)"
+[ -d "$DIR/.git" ] && say "$(L "Commit:    " "Коммит:    ") $(git -C "$DIR" log -1 --format='%h %s' 2>/dev/null)"
 
-section "$(L "System" "System" "Система")"
-say "$(L "OS:        " "OS:        " "ОС:        ") $(. /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-unbekannt}")"
-say "$(L "Kernel:    " "Kernel:    " "Ядро:      ") $(uname -sr)"
-say "$(L "Sitzung:   " "Session:   " "Сессия:    ") ${XDG_SESSION_TYPE:-?}  WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-}  DISPLAY=${DISPLAY:-}"
-say "$(L "Desktop:   " "Desktop:   " "Рабочий стол:") ${XDG_CURRENT_DESKTOP:-?}"
+section "$(L "System" "Система")"
+say "$(L "OS:        " "ОС:        ") $(. /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-unbekannt}")"
+say "$(L "Kernel:    " "Ядро:      ") $(uname -sr)"
+say "$(L "Session:   " "Сессия:    ") ${XDG_SESSION_TYPE:-?}  WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-}  DISPLAY=${DISPLAY:-}"
+say "$(L "Desktop:   " "Рабочий стол:") ${XDG_CURRENT_DESKTOP:-?}"
 if have lspci; then
     lspci 2>/dev/null | grep -Ei 'vga|3d|display' | while IFS= read -r l; do say "GPU:        $l"; done
 fi
-say "$(L "Speicher:  " "Memory:    " "Память:    ") $(free -h 2>/dev/null | awk 'NR==2 {print $2" / "$7}')"
+say "$(L "Memory:    " "Память:    ") $(free -h 2>/dev/null | awk 'NR==2 {print $2" / "$7}')"
+
+section "$(L "Graphics (Vulkan)" "Графика (Vulkan)")"
+GPUJSON="$("$BIN" --gpu-info 2>/dev/null || true)"
+case "$GPUJSON" in
+    *'"vulkan":true'*) say "  [ok]  Vulkan" ;;
+    *'"vulkan"'*) say "  [--]  Vulkan  ($(L "not available — install vulkan-icd-loader and a driver (vulkan-radeon / vulkan-intel / nvidia-utils)" "недоступен — установите vulkan-icd-loader и драйвер (vulkan-radeon / vulkan-intel / nvidia-utils)"))" ;;
+    *) say "  [--]  $(L "graphics probe failed" "проверка графики не удалась")" ;;
+esac
+[ -n "$GPUJSON" ] && say "  $GPUJSON"
 
 section "GStreamer"
 if have gst-inspect-1.0; then
@@ -85,32 +95,32 @@ if have gst-inspect-1.0; then
         check "$el" "gst-inspect-1.0 --exists $el"
     done
 else
-    say "  [--]  gst-inspect-1.0 $(L "nicht gefunden (Paket gstreamer)" "not found (package gstreamer)" "не найден (пакет gstreamer)")"
+    say "  [--]  gst-inspect-1.0 $(L "not found (package gstreamer)" "не найден (пакет gstreamer)")"
 fi
 
-section "$(L "Präsentationen" "Presentations" "Презентации")"
+section "$(L "Presentations" "Презентации")"
 check "pdftoppm (PDF)" "have pdftoppm" "poppler"
 check "pdfinfo (PDF)" "have pdfinfo" "poppler"
-check "LibreOffice (PowerPoint/ODP)" "have soffice || have libreoffice" "$(L "optional" "optional" "необязательно")"
+check "LibreOffice (PowerPoint/ODP)" "have soffice || have libreoffice" "$(L "optional" "необязательно")"
 BROWSER=""
 for b in chromium chromium-browser google-chrome-stable google-chrome microsoft-edge-stable brave firefox; do
     if have "$b"; then BROWSER="$b"; break; fi
 done
-if [ -n "$BROWSER" ]; then say "  [ok]  $(L "Browser für Webseiten" "browser for websites" "браузер для сайтов"): $BROWSER"; else say "  [--]  $(L "Browser für Webseiten" "browser for websites" "браузер для сайтов")"; fi
+if [ -n "$BROWSER" ]; then say "  [ok]  $(L "browser for websites" "браузер для сайтов"): $BROWSER"; else say "  [--]  $(L "browser for websites" "браузер для сайтов")"; fi
 
-section "$(L "Einstellungen" "Settings" "Настройки")"
+section "$(L "Settings" "Настройки")"
 if [ -f "$CFG" ]; then
     say "$CFG"
     sed -E 's/("(key|remote_pin)"[[:space:]]*:[[:space:]]*")[^"]+"/\1***"/g' "$CFG" | tee -a "$LOG"
 else
-    say "$CFG — $(L "fehlt (Standardeinstellungen)" "missing (defaults will be used)" "нет (будут настройки по умолчанию)")"
+    say "$CFG — $(L "missing (defaults will be used)" "нет (будут настройки по умолчанию)")"
 fi
 
-section "$(L "Start" "Launch" "Запуск")"
+section "$(L "Launch" "Запуск")"
 export GST_DEBUG="${GST_DEBUG:-2}"
 export RUST_BACKTRACE=1
 say "GST_DEBUG=$GST_DEBUG RUST_BACKTRACE=1"
-say "$(L "Programmausgabe" "Program output" "Вывод программы"): $APPLOG"
+say "$(L "Program output" "Вывод программы"): $APPLOG"
 START=$(date +%s)
 "$BIN" >"$APPLOG" 2>&1 &
 PID=$!
@@ -126,8 +136,8 @@ for _ in $(seq 1 $((TIMEOUT * 2))); do
         case "$JSON" in
             *'"inputs"'*)
                 STATUS="OK"
-                say "$(L "Web-API antwortet auf Port" "Web API responds on port" "Веб-API отвечает на порту") $PORT"
-                say "$(L "Status" "State" "Состояние"): $JSON"
+                say "$(L "Web API responds on port" "Веб-API отвечает на порту") $PORT"
+                say "$(L "State" "Состояние"): $JSON"
                 break ;;
         esac
     fi
@@ -135,37 +145,37 @@ for _ in $(seq 1 $((TIMEOUT * 2))); do
 done
 
 if [ "$STATUS" = "OK" ]; then
-    say "$(L "ERGEBNIS" "RESULT" "РЕЗУЛЬТАТ"): OK — $(L "FerroMix gestartet in" "FerroMix started in" "FerroMix запущен за") $(( $(date +%s) - START )) s"
+    say "$(L "RESULT" "РЕЗУЛЬТАТ"): OK — $(L "FerroMix started in" "FerroMix запущен за") $(( $(date +%s) - START )) s"
 elif kill -0 "$PID" 2>/dev/null; then
     STATUS="RUNNING"
-    say "$(L "ERGEBNIS" "RESULT" "РЕЗУЛЬТАТ"): $(L "Prozess läuft, aber die Web-API antwortete nicht innerhalb von" "process is running, but the web API did not respond within" "процесс работает, но веб-API не ответил за") $TIMEOUT s ($(L "API in den Optionen aus oder Port belegt" "API disabled in options or port in use" "API выключен в настройках или порт занят"))"
+    say "$(L "RESULT" "РЕЗУЛЬТАТ"): $(L "process is running, but the web API did not respond within" "процесс работает, но веб-API не ответил за") $TIMEOUT s ($(L "API disabled in options or port in use" "API выключен в настройках или порт занят"))"
 else
-    say "$(L "ERGEBNIS" "RESULT" "РЕЗУЛЬТАТ"): FAIL — $(L "Prozess wurde beim Start beendet" "process exited during startup" "процесс завершился при запуске")"
+    say "$(L "RESULT" "РЕЗУЛЬТАТ"): FAIL — $(L "process exited during startup" "процесс завершился при запуске")"
 fi
 
 if [ "$QUICK" = 1 ] && kill -0 "$PID" 2>/dev/null; then
-    say "--quick: $(L "FerroMix wird geschlossen" "closing FerroMix" "закрываю FerroMix")"
+    say "--quick: $(L "closing FerroMix" "закрываю FerroMix")"
     kill "$PID" 2>/dev/null
     for _ in $(seq 1 20); do kill -0 "$PID" 2>/dev/null || break; sleep 0.5; done
     kill -9 "$PID" 2>/dev/null
 elif kill -0 "$PID" 2>/dev/null; then
-    say "$(L "FerroMix läuft. Schließen Sie das Programmfenster — das Protokoll wird dann vervollständigt." "FerroMix is running. Close the program window — the log will be completed automatically." "FerroMix работает. Закройте окно программы — журнал допишется автоматически.")"
+    say "$(L "FerroMix is running. Close the program window — the log will be completed automatically." "FerroMix работает. Закройте окно программы — журнал допишется автоматически.")"
 fi
 wait "$PID" 2>/dev/null
 CODE=$?
 
-section "$(L "Beendet" "Finished" "Завершение")"
-say "$(L "Exit-Code" "Exit code" "Код выхода"): $CODE  ($(L "Laufzeit" "run time" "время работы") $(( $(date +%s) - START )) s)"
+section "$(L "Finished" "Завершение")"
+say "$(L "Exit code" "Код выхода"): $CODE  ($(L "run time" "время работы") $(( $(date +%s) - START )) s)"
 if [ "$CODE" -ge 128 ] && [ "$STATUS" != "OK" ]; then
-    say "$(L "Prozess durch Signal beendet" "process killed by signal" "процесс убит сигналом") $((CODE - 128)). coredumpctl info $PID"
+    say "$(L "process killed by signal" "процесс убит сигналом") $((CODE - 128)). coredumpctl info $PID"
 fi
 
-section "$(L "Programmausgabe" "Program output" "Вывод программы")"
+section "$(L "Program output" "Вывод программы")"
 cat "$APPLOG" >>"$LOG"
 tail -n 25 "$APPLOG"
 rm -f "$APPLOG"
 
 echo
-echo "$(L "Protokoll" "Log" "Журнал"): $LOG"
+echo "$(L "Log" "Журнал"): $LOG"
 [ "$STATUS" = "FAIL" ] && exit 1
 exit 0

@@ -1,6 +1,6 @@
 [package]
 name = "ferromix"
-version = "0.3.2"
+version = "0.3.3"
 edition = "2024"
 
 [dependencies]
@@ -14,6 +14,7 @@ gstreamer-video = "0.25.4"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp"] }
 local-ip-address = "0.6.13"
 parking_lot = "0.13.0"
+pollster = "0.4"
 qrcode = { version = "0.15.0", default-features = false }
 rayon = "1.12.0"
 rfd = "0.18.0"
@@ -23,9 +24,14 @@ sha2 = "0.10"
 sysinfo = "0.40.1"
 tiny_http = "0.12.0"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_System_Threading"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "0.14.0", default-features = false, features = ["async-io", "screencast"] }
-pollster = "0.4"
 
 [profile.release]
 opt-level = 3

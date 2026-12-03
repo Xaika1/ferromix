@@ -60,6 +60,26 @@ impl Effect {
     }
 }
 
+pub const MEDIA_EXTS: [&str; 29] = [
+    "mp4", "mkv", "mov", "avi", "webm", "flv", "ts", "m4v", "wmv", "mpg", "mpeg", "mts", "m2ts", "3gp", "mxf", "ogv", "vob",
+    "mp3", "wav", "flac", "ogg", "m4a", "aac", "opus", "wma", "aif", "aiff", "ac3", "mka",
+];
+pub const PICTURE_EXTS: [&str; 6] = ["png", "jpg", "jpeg", "bmp", "gif", "webp"];
+
+pub fn kind_for_path(p: &std::path::Path) -> Option<InputKind> {
+    let ext = p.extension()?.to_string_lossy().to_lowercase();
+    let path = p.to_string_lossy().to_string();
+    if MEDIA_EXTS.contains(&ext.as_str()) {
+        Some(InputKind::Video { path })
+    } else if PICTURE_EXTS.contains(&ext.as_str()) {
+        Some(InputKind::Image { path })
+    } else if ext != "txt" && crate::present::DOC_EXTS.contains(&ext.as_str()) {
+        Some(InputKind::Presentation(PresentSpec { items: vec![path], ..Default::default() }))
+    } else {
+        None
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct TransitionSlot {
     pub effect: Effect,
@@ -223,6 +243,7 @@ pub struct Settings {
     pub remote_pin: String,
     pub remote_pin_enabled: bool,
     pub check_updates: bool,
+    pub renderer: String,
 }
 
 pub fn default_record_dir() -> String {
@@ -247,10 +268,11 @@ impl Default for Settings {
             api_port: 8088,
             vcam_device: "/dev/video10".into(),
             last_preset: None,
-            language: crate::i18n::Lang::De,
+            language: crate::i18n::Lang::default(),
             remote_pin: crate::api::new_pin(),
             remote_pin_enabled: true,
             check_updates: true,
+            renderer: "auto".into(),
         }
     }
 }
@@ -377,6 +399,7 @@ impl Studio {
     pub fn log(&mut self, msg: impl Into<String>) {
         let m = msg.into();
         eprintln!("[ferromix] {m}");
+        crate::crashlog::write(&m);
         self.log.push((chrono::Local::now().format("%H:%M:%S").to_string(), m));
         if self.log.len() > 500 {
             self.log.remove(0);
@@ -424,19 +447,19 @@ impl Studio {
         match kind {
             InputKind::Video { path } | InputKind::Image { path } => file(path),
             InputKind::Camera { device, .. } | InputKind::AudioDevice { device } => device.clone(),
-            InputKind::Screen { .. } => tr("Захват экрана", "Bildschirmaufnahme", "Screen capture").into(),
-            InputKind::Colour { .. } => tr("Цвет", "Farbe", "Colour").into(),
-            InputKind::Title(t) if t.ticker => tr("Бегущая строка", "Laufschrift", "Ticker").into(),
-            InputKind::Title(t) if t.text.contains("{time}") || t.text.contains("{hm}") => tr("Часы", "Uhr", "Clock").into(),
-            InputKind::Title(t) if t.text.contains("{countdown}") => tr("Таймер", "Countdown", "Countdown").into(),
-            InputKind::Title(_) => tr("Титр", "Titel", "Title").into(),
-            InputKind::TestPattern { .. } => tr("Тестовый сигнал", "Testsignal", "Test signal").into(),
+            InputKind::Screen { .. } => tr("Захват экрана", "Screen capture").into(),
+            InputKind::Colour { .. } => tr("Цвет", "Colour").into(),
+            InputKind::Title(t) if t.ticker => tr("Бегущая строка", "Ticker").into(),
+            InputKind::Title(t) if t.text.contains("{time}") || t.text.contains("{hm}") => tr("Часы", "Clock").into(),
+            InputKind::Title(t) if t.text.contains("{countdown}") => tr("Таймер", "Countdown").into(),
+            InputKind::Title(_) => tr("Титр", "Title").into(),
+            InputKind::TestPattern { .. } => tr("Тестовый сигнал", "Test signal").into(),
             InputKind::Stream { url } => url.clone(),
-            InputKind::MultiView => tr("Мультивью", "Multiview", "Multiview").into(),
+            InputKind::MultiView => tr("Мультивью", "Multiview").into(),
             InputKind::Presentation(p) => match p.items.first() {
                 Some(first) if first.contains("://") => first.split("://").nth(1).unwrap_or(first).split('/').next().unwrap_or(first).to_string(),
                 Some(first) => file(first),
-                None => tr("Презентация", "Präsentation", "Presentation").into(),
+                None => tr("Презентация", "Presentation").into(),
             },
         }
     }
@@ -460,6 +483,40 @@ impl Studio {
         id
     }
 
+    pub fn add_paths(&mut self, paths: &[PathBuf]) -> usize {
+        let mut files: Vec<PathBuf> = Vec::new();
+        for p in paths {
+            if p.is_dir() {
+                let mut inner: Vec<PathBuf> = std::fs::read_dir(p)
+                    .map(|r| r.flatten().map(|e| e.path()).filter(|f| f.is_file()).collect())
+                    .unwrap_or_default();
+                inner.sort_by_key(|f| f.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default());
+                files.extend(inner.into_iter().filter(|f| kind_for_path(f).is_some()));
+            } else {
+                files.push(p.clone());
+            }
+        }
+        let mut added = 0;
+        let mut skipped = Vec::new();
+        for f in files {
+            match kind_for_path(&f) {
+                Some(kind) => {
+                    self.add_input(kind, None);
+                    added += 1;
+                }
+                None => skipped.push(f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| f.display().to_string())),
+            }
+        }
+        if !skipped.is_empty() {
+            self.log(trf!(
+                "Не поддерживается, пропущено: {}",
+                "Not supported, skipped: {}",
+                skipped.join(", ")
+            ));
+        }
+        added
+    }
+
     pub fn spawn_input(&mut self, cfg: InputConfig) {
         let rt = InputRuntime::new();
         if let Err(e) = media::start_input(&cfg, &rt, self.settings.width, self.settings.height, self.settings.fps) {
@@ -467,7 +524,7 @@ impl Studio {
             *rt.error.lock() = Some(format!("{e:#}"));
             self.log(msg);
         } else {
-            self.log(trf!("Добавлен вход «{}»", "Eingang „{}“ hinzugefügt", "Input “{}” added", cfg.name));
+            self.log(trf!("Добавлен вход «{}»", "Input “{}” added", cfg.name));
         }
         self.next_id = self.next_id.max(cfg.id + 1);
         self.inputs.push(Input { cfg, rt });
@@ -477,7 +534,7 @@ impl Studio {
         if let Some(i) = self.find(id) {
             let mut cfg = i.cfg.clone();
             cfg.id = self.next_id;
-            cfg.name = trf!("{} (копия)", "{} (Kopie)", "{} (copy)", cfg.name);
+            cfg.name = trf!("{} (копия)", "{} (copy)", cfg.name);
             self.next_id += 1;
             self.spawn_input(cfg);
         }
@@ -522,7 +579,7 @@ impl Studio {
         }
         self.playlist.entries.retain(|e| e.input != id);
         self.outputs.mc_inputs.retain(|x| *x != id);
-        self.log(trf!("Удалён вход «{}»", "Eingang „{}“ entfernt", "Input “{}” removed", inp.cfg.name));
+        self.log(trf!("Удалён вход «{}»", "Input “{}” removed", inp.cfg.name));
     }
 
     pub fn move_input(&mut self, id: u32, delta: i32) {
@@ -835,7 +892,7 @@ impl Studio {
         for o in all {
             if o.finished.load(Ordering::SeqCst)
                 && let Some(e) = o.error.lock().clone() {
-                    finished.push(trf!("{}: ошибка — {e}", "{}: Fehler — {e}", "{}: error — {e}", o.label));
+                    finished.push(trf!("{}: ошибка — {e}", "{}: error — {e}", o.label));
                 }
         }
         let gone = |o: &Arc<Output>| o.finished.load(Ordering::SeqCst) && o.error.lock().is_none();
@@ -944,19 +1001,19 @@ impl Studio {
         }
         let path = self.record_path("");
         let kind = OutKind::Record { path: path.clone(), container: self.settings.container };
-        match Output::start(kind, &self.settings, OutSource::Program, tr("Запись", "Aufnahme", "Recording").into()) {
+        match Output::start(kind, &self.settings, OutSource::Program, tr("Запись", "Recording").into()) {
             Ok(o) => {
                 self.outputs.record = Some(o);
-                self.log(trf!("Запись начата: {}", "Aufnahme gestartet: {}", "Recording started: {}", path.display()));
+                self.log(trf!("Запись начата: {}", "Recording started: {}", path.display()));
             }
-            Err(e) => self.log(trf!("Запись: {e:#}", "Aufnahme: {e:#}", "Recording: {e:#}")),
+            Err(e) => self.log(trf!("Запись: {e:#}", "Recording: {e:#}")),
         }
     }
 
     pub fn stop_record(&mut self) {
         if let Some(o) = self.outputs.record.take() {
             o.stop();
-            self.log(tr("Запись остановлена", "Aufnahme gestoppt", "Recording stopped"));
+            self.log(tr("Запись остановлена", "Recording stopped"));
         }
     }
 
@@ -971,14 +1028,14 @@ impl Studio {
         let d = self.settings.streams[i].clone();
         let url = d.full_url();
         if url.is_empty() {
-            self.log(trf!("Трансляция {}: не указан адрес", "Stream {}: keine Adresse angegeben", "Stream {}: no address set", i + 1));
+            self.log(trf!("Трансляция {}: не указан адрес", "Stream {}: no address set", i + 1));
             return;
         }
-        let label = if d.name.is_empty() { trf!("Трансляция {}", "Stream {}", "Stream {}", i + 1) } else { d.name.clone() };
+        let label = if d.name.is_empty() { trf!("Трансляция {}", "Stream {}", i + 1) } else { d.name.clone() };
         match Output::start(OutKind::Stream { url }, &self.settings, OutSource::Program, label.clone()) {
             Ok(o) => {
                 self.outputs.streams[i] = Some(o);
-                self.log(trf!("{label}: запущена", "{label}: gestartet", "{label}: started"));
+                self.log(trf!("{label}: запущена", "{label}: started"));
             }
             Err(e) => self.log(format!("{label}: {e:#}")),
         }
@@ -987,7 +1044,7 @@ impl Studio {
     pub fn stop_stream(&mut self, i: usize) {
         if let Some(o) = self.outputs.streams.get_mut(i).and_then(|s| s.take()) {
             o.stop();
-            self.log(trf!("{}: остановлена", "{}: gestoppt", "{}: stopped", o.label));
+            self.log(trf!("{}: остановлена", "{}: stopped", o.label));
         }
     }
 
@@ -1005,7 +1062,7 @@ impl Studio {
                 }
             }
             if !any {
-                self.log(tr("Трансляция: включите хотя бы одно направление в настройках трансляции", "Streaming: aktivieren Sie mindestens ein Ziel in den Streaming-Einstellungen", "Streaming: enable at least one destination in the streaming settings"));
+                self.log(tr("Трансляция: включите хотя бы одно направление в настройках трансляции", "Streaming: enable at least one destination in the streaming settings"));
             }
         }
     }
@@ -1016,9 +1073,9 @@ impl Studio {
             return;
         }
         let kind = OutKind::VirtualCam { device: self.settings.vcam_device.clone() };
-        match Output::start(kind, &self.settings, OutSource::Program, tr("Виртуальная камера", "Virtuelle Kamera", "Virtual camera").into()) {
+        match Output::start(kind, &self.settings, OutSource::Program, tr("Виртуальная камера", "Virtual camera").into()) {
             Ok(o) => self.outputs.vcam = Some(o),
-            Err(e) => self.log(trf!("Виртуальная камера: {e:#}", "Virtuelle Kamera: {e:#}", "Virtual camera: {e:#}")),
+            Err(e) => self.log(trf!("Виртуальная камера: {e:#}", "Virtual camera: {e:#}")),
         }
     }
 
@@ -1027,7 +1084,7 @@ impl Studio {
             for o in self.outputs.multicorder.drain(..) {
                 o.stop();
             }
-            self.log(tr("MultiCorder остановлен", "MultiCorder gestoppt", "MultiCorder stopped"));
+            self.log(tr("MultiCorder остановлен", "MultiCorder stopped"));
             return;
         }
         let ids = self.outputs.mc_inputs.clone();
@@ -1041,7 +1098,7 @@ impl Studio {
             }
         }
         if !self.outputs.multicorder.is_empty() {
-            self.log(trf!("MultiCorder: запись {} входов", "MultiCorder: Aufnahme von {} Eingängen", "MultiCorder: recording {} inputs", self.outputs.multicorder.len()));
+            self.log(trf!("MultiCorder: запись {} входов", "MultiCorder: recording {} inputs", self.outputs.multicorder.len()));
         }
     }
 

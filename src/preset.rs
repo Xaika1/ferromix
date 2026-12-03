@@ -34,10 +34,10 @@ pub fn save_settings(s: &Settings) {
 
 pub fn save_preset(path: &Path, p: &Preset) -> Result<()> {
     let t = serde_json::to_string_pretty(p)?;
-    std::fs::write(path, t).with_context(|| trf!("не удалось записать {}", "{} konnte nicht geschrieben werden", "could not write {}", path.display()))
+    std::fs::write(path, t).with_context(|| trf!("не удалось записать {}", "could not write {}", path.display()))
 }
 
 pub fn load_preset(path: &Path) -> Result<Preset> {
-    let t = std::fs::read_to_string(path).with_context(|| trf!("не удалось прочитать {}", "{} konnte nicht gelesen werden", "could not read {}", path.display()))?;
-    serde_json::from_str(&t).context(tr("файл проекта повреждён", "Projektdatei ist beschädigt", "project file is corrupted"))
+    let t = std::fs::read_to_string(path).with_context(|| trf!("не удалось прочитать {}", "could not read {}", path.display()))?;
+    serde_json::from_str(&t).context(tr("файл проекта повреждён", "project file is corrupted"))
 }

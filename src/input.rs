@@ -48,7 +48,7 @@ pub struct TitleSpec {
 impl Default for TitleSpec {
     fn default() -> Self {
         Self {
-            text: tr("Заголовок", "Überschrift", "Headline").into(),
+            text: tr("Заголовок", "Headline").into(),
             font_size: 64.0,
             bold: true,
             color: [255, 255, 255, 255],
@@ -101,17 +101,17 @@ pub enum InputKind {
 impl InputKind {
     pub fn label(&self) -> &'static str {
         match self {
-            InputKind::Video { .. } => tr("Видео", "Video", "Video"),
-            InputKind::Image { .. } => tr("Изображение", "Bild", "Image"),
-            InputKind::Camera { .. } => tr("Камера", "Kamera", "Camera"),
-            InputKind::AudioDevice { .. } => tr("Аудио", "Audio", "Audio"),
-            InputKind::Screen { .. } => tr("Экран", "Bildschirm", "Screen"),
-            InputKind::Colour { .. } => tr("Цвет", "Farbe", "Colour"),
-            InputKind::Title(_) => tr("Титр", "Titel", "Title"),
-            InputKind::TestPattern { .. } => tr("Тест", "Test", "Test"),
-            InputKind::Stream { .. } => tr("Поток", "Stream", "Stream"),
-            InputKind::MultiView => tr("Мультивью", "Multiview", "Multiview"),
-            InputKind::Presentation(_) => tr("Презентация", "Präsentation", "Presentation"),
+            InputKind::Video { .. } => tr("Видео", "Video"),
+            InputKind::Image { .. } => tr("Изображение", "Image"),
+            InputKind::Camera { .. } => tr("Камера", "Camera"),
+            InputKind::AudioDevice { .. } => tr("Аудио", "Audio"),
+            InputKind::Screen { .. } => tr("Экран", "Screen"),
+            InputKind::Colour { .. } => tr("Цвет", "Colour"),
+            InputKind::Title(_) => tr("Титр", "Title"),
+            InputKind::TestPattern { .. } => tr("Тест", "Test"),
+            InputKind::Stream { .. } => tr("Поток", "Stream"),
+            InputKind::MultiView => tr("Мультивью", "Multiview"),
+            InputKind::Presentation(_) => tr("Презентация", "Presentation"),
         }
     }
 

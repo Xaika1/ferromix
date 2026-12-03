@@ -52,26 +52,19 @@ VIAddVersionKey "LegalCopyright" "FerroMix"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 
-!insertmacro MUI_LANGUAGE "German"
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Russian"
 
-LangString RunText ${LANG_GERMAN} "FerroMix starten"
 LangString RunText ${LANG_ENGLISH} "Launch FerroMix"
 LangString RunText ${LANG_RUSSIAN} "Запустить FerroMix"
-LangString CheckLink ${LANG_GERMAN} "FerroMix Startprüfung (Protokoll)"
 LangString CheckLink ${LANG_ENGLISH} "FerroMix launch check (log)"
 LangString CheckLink ${LANG_RUSSIAN} "FerroMix — проверка запуска (журнал)"
-LangString DepsLink ${LANG_GERMAN} "FerroMix Komponenten installieren"
 LangString DepsLink ${LANG_ENGLISH} "FerroMix install components"
 LangString DepsLink ${LANG_RUSSIAN} "FerroMix — установка компонентов"
-LangString UninstLink ${LANG_GERMAN} "FerroMix deinstallieren"
 LangString UninstLink ${LANG_ENGLISH} "Uninstall FerroMix"
 LangString UninstLink ${LANG_RUSSIAN} "Удалить FerroMix"
-LangString SecMainName ${LANG_GERMAN} "FerroMix (erforderlich)"
 LangString SecMainName ${LANG_ENGLISH} "FerroMix (required)"
 LangString SecMainName ${LANG_RUSSIAN} "FerroMix (обязательно)"
-LangString SecDesktopName ${LANG_GERMAN} "Desktop-Verknüpfung"
 LangString SecDesktopName ${LANG_ENGLISH} "Desktop shortcut"
 LangString SecDesktopName ${LANG_RUSSIAN} "Ярлык на рабочем столе"
 
@@ -100,8 +93,8 @@ Section "$(SecMainName)" SecMain
   WriteRegDWORD HKCU "${UNINSTKEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTKEY}" "NoRepair" 1
   CreateDirectory "$SMPROGRAMS\FerroMix"
+  Delete "$SMPROGRAMS\FerroMix\*.lnk"
   CreateShortcut "$SMPROGRAMS\FerroMix\FerroMix.lnk" "$INSTDIR\bin\ferromix.exe" "" "$INSTDIR\ferromix.ico"
-  Delete "$SMPROGRAMS\FerroMix\Удалить FerroMix.lnk"
   CreateShortcut "$SMPROGRAMS\FerroMix\$(CheckLink).lnk" "$INSTDIR\FerroMix-check.cmd" "" "$INSTDIR\ferromix.ico"
   CreateShortcut "$SMPROGRAMS\FerroMix\$(DepsLink).lnk" "$INSTDIR\FerroMix-install-deps.cmd" "" "$INSTDIR\ferromix.ico"
   CreateShortcut "$SMPROGRAMS\FerroMix\$(UninstLink).lnk" "$INSTDIR\uninstall.exe"

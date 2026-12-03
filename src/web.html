@@ -44,18 +44,17 @@ button.rec.on { background:var(--rec); border-color:var(--rec); }
 <div class="grid" id="inputs"></div>
 <script>
 const L = {
-  de: {pinq:'PIN aus FerroMix (Hilfe → Mobile Fernsteuerung):', title:'FerroMix — Web-Controller', rec:'Aufnahme', str:'Streaming', snap:'Standbild', ovoff:'Overlays aus', ms:'ms', prev:'Vorschau', aon:'Ton an', aoff:'Ton aus', nolink:'Keine Verbindung zu FerroMix', slides:'Folien'},
   en: {pinq:'PIN from FerroMix (Help → Mobile remote):', title:'FerroMix — web controller', rec:'Record', str:'Stream', snap:'Snapshot', ovoff:'Overlays off', ms:'ms', prev:'Preview', aon:'Audio on', aoff:'Audio off', nolink:'No connection to FerroMix', slides:'Slides'},
   ru: {pinq:'PIN из FerroMix (Справка → Мобильное управление):', title:'FerroMix — веб-пульт', rec:'Запись', str:'Трансляция', snap:'Снимок', ovoff:'Оверлеи выкл.', ms:'мс', prev:'Превью', aon:'Звук вкл.', aoff:'Звук выкл.', nolink:'Нет связи с FerroMix', slides:'Слайды'}
 };
-let T = L.de;
+let T = L.en;
 function applyLang(code) {
-  T = L[code] || L.de;
+  T = L[code] || L.en;
   document.documentElement.lang = code;
   document.title = T.title;
   document.querySelectorAll('[data-t]').forEach(e => e.textContent = T[e.dataset.t]);
 }
-applyLang('de');
+applyLang((navigator.language || 'en').toLowerCase().startsWith('ru') ? 'ru' : 'en');
 function pin() { try { return localStorage.getItem('ferromix-pin') || ''; } catch (e) { return ''; } }
 async function get(url) {
   let r = await fetch(url, {headers: {'X-FerroMix-Pin': pin()}});

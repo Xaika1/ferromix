@@ -42,7 +42,7 @@ fn pick_encoder(pref: &str) -> Result<String> {
     available_encoders()
         .into_iter()
         .next()
-        .ok_or_else(|| anyhow!("{}", trf!("не найден H.264-кодировщик (установите gst-plugins-ugly / x264)", "kein H.264-Encoder gefunden (gst-plugins-ugly / x264 installieren)", "no H.264 encoder found (install gst-plugins-ugly / x264)")))
+        .ok_or_else(|| anyhow!("{}", trf!("не найден H.264-кодировщик (установите gst-plugins-ugly / x264)", "no H.264 encoder found (install gst-plugins-ugly / x264)")))
 }
 
 fn venc_desc(enc: &str, kbps: u32, gop: u32) -> String {
@@ -64,7 +64,7 @@ fn aac_desc(kbps: u32) -> Result<String> {
             return Ok(format!("{e} bitrate={bps}"));
         }
     }
-    Err(anyhow!("{}", trf!("не найден AAC-кодировщик (установите gst-libav)", "kein AAC-Encoder gefunden (gst-libav installieren)", "no AAC encoder found (install gst-libav)")))
+    Err(anyhow!("{}", trf!("не найден AAC-кодировщик (установите gst-libav)", "no AAC encoder found (install gst-libav)")))
 }
 
 struct Bytes(Arc<Vec<u8>>);
@@ -137,9 +137,9 @@ impl Output {
             }
         };
         let pipeline = gst::parse::launch(&desc)
-            .with_context(|| tr("не удалось собрать выход (проверьте плагины GStreamer)", "Ausgang konnte nicht aufgebaut werden (GStreamer-Plugins prüfen)", "could not build the output (check GStreamer plugins)"))?
+            .with_context(|| tr("не удалось собрать выход (проверьте плагины GStreamer)", "could not build the output (check GStreamer plugins)"))?
             .downcast::<gst::Pipeline>()
-            .map_err(|_| anyhow!("{}", trf!("ожидался pipeline", "Pipeline erwartet", "pipeline expected")))?;
+            .map_err(|_| anyhow!("{}", trf!("ожидался pipeline", "pipeline expected")))?;
         match &kind {
             OutKind::Record { path, .. } => {
                 if let Some(parent) = path.parent() {
@@ -174,7 +174,7 @@ impl Output {
         } else {
             None
         };
-        pipeline.set_state(gst::State::Playing).context(tr("выход не запустился", "Ausgang konnte nicht gestartet werden", "output did not start"))?;
+        pipeline.set_state(gst::State::Playing).context(tr("выход не запустился", "output did not start"))?;
         let out = Arc::new(Output {
             label,
             source,
